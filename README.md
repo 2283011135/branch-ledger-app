@@ -68,7 +68,7 @@ xattr -dr com.apple.quarantine dist/BranchDeck.app
 ./package.sh --no-build   # 用现有 dist/，不重新编译
 ```
 
-产物：`dist/分支看板-<版本>.dmg`（拖拽安装）、`dist/BranchDeck-<版本>.zip`
+产物：`dist/BranchDeck-<版本>.dmg`（拖拽安装）、`dist/BranchDeck-<版本>.zip`
 （解压即用）、`dist/SHA256SUMS.txt`（校验和）。`dist/` 已在 `.gitignore` 里 ——
 安装包走 GitHub Release，不入库。
 

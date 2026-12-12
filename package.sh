@@ -6,7 +6,7 @@
 #   ./package.sh --no-build    不重新编译，直接用现有 dist/
 #
 # 产物（都在 dist/）：
-#   分支看板-<版本>.dmg   拖拽安装（里面带「应用程序」快捷方式 + 安装说明）
+#   BranchDeck-<版本>.dmg   拖拽安装（里面带「应用程序」快捷方式 + 安装说明；卷标仍是中文名）
 #   BranchDeck-<版本>.zip   解压即用（保留签名与 bundle 结构）
 #   SHA256SUMS.txt            校验和，发 GitHub Release 时一起贴上
 
@@ -42,7 +42,7 @@ fi
 echo "--- 校验 bundle ---"
 codesign --verify --deep --strict "$APP" 2>/dev/null && echo "    签名有效" || echo "    (未签名/已失效，仍可打包)"
 
-DMG="dist/$DISPLAY_NAME-$VERSION.dmg"
+DMG="dist/$APP_NAME-$VERSION.dmg"   # 文件名纯 ASCII：CI 上中文前缀会被丢弃，曾出过 "-0.3.3.dmg"
 ZIP="dist/BranchDeck-$VERSION.zip"
 
 # ---------- DMG：拖进「应用程序」完成安装 ----------
