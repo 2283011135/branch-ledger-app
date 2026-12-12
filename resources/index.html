@@ -1,0 +1,2824 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分支看板</title>
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#fff; --line:#e5e8ee; --line2:#eff1f5;
+  --txt:#1b1f27; --mut:#6b7280; --mut2:#9aa2af;
+  --acc:#2563eb; --accbg:#eef4ff; --ok:#15803d; --okbg:#dcfce7;
+  --warn:#b45309; --warnbg:#fef3c7; --dgr:#dc2626; --dgrbg:#fee2e2;
+  --r:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--acc);text-decoration:none;cursor:pointer}
+.app{display:flex;min-height:100vh}
+
+/* ---------- 侧栏 ---------- */
+.side{width:240px;flex:0 0 240px;background:#fff;border-right:1px solid var(--line);
+  position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{padding:15px 16px 13px;border-bottom:1px solid var(--line)}
+.brand h1{font-size:15px;margin:0;display:flex;align-items:center;gap:7px;letter-spacing:-.2px}
+.brand .badge{font-size:10px;font-weight:600;color:#7c3aed;background:#f2ecfe;border:1px solid #e6d9fd;
+  border-radius:20px;padding:1px 7px}
+.brand p{margin:3px 0 0;font-size:11px;color:var(--mut2)}
+.repo-pick{padding:10px 14px 12px;border-bottom:1px solid var(--line);background:#fafbfd}
+.repo-pick label{display:block;font-size:10px;color:var(--mut2);letter-spacing:.07em;text-transform:uppercase;
+  margin-bottom:5px;font-weight:700}
+.repo-pick select{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;
+  font:inherit;font-size:12.5px;background:#fff;color:var(--txt);cursor:pointer}
+.repo-pick select:focus{outline:2px solid var(--accbg);border-color:var(--acc)}
+.repo-pick .sub{margin:6px 0 0;font-size:11px;color:var(--mut2)}
+.nav{flex:1;overflow:auto;position:relative}
+.nav-list{padding:8px 8px 16px;position:relative}
+.nav-sect{font-size:10px;font-weight:700;color:var(--mut2);letter-spacing:.08em;text-transform:uppercase;
+  padding:11px 10px 4px}
+.nav-sect:first-child{padding-top:4px}
+.nav-slide{position:absolute;left:8px;right:8px;top:0;height:38px;border-radius:8px;
+  opacity:0;pointer-events:none;z-index:0;
+  transition:transform .34s cubic-bezier(.34,1.28,.64,1),background-color .3s,box-shadow .3s,opacity .18s}
+.nav-slide.no-anim{transition:none}
+.nav button{position:relative;z-index:1;display:flex;align-items:center;gap:9px;width:100%;
+  padding:8px 10px;margin:1px 0;border:0;background:transparent;border-radius:8px;
+  font:inherit;font-size:13.5px;color:var(--txt);cursor:pointer;text-align:left;transition:background .15s,color .2s}
+.nav button:hover{background:#f6f7f9}
+.nav button.on{background:transparent;color:var(--c);font-weight:600}
+.nav button.on:hover{background:transparent}
+.nav .ic{display:flex;flex:0 0 15px;color:var(--c);opacity:.5;transition:opacity .15s}
+.nav .ic svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round}
+.nav button:hover .ic,.nav button.on .ic{opacity:1}
+.nav .cnt{margin-left:auto;font-size:11px;color:var(--mut2);font-weight:400}
+.nav button.on .cnt{color:var(--c);opacity:.75}
+.side-foot{padding:10px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--mut2);line-height:1.55}
+/* 页脚文案在 Mac / uTools 形态下已被清空（2026-10-14 用户要求去掉「改动自动落盘 · 只读 git…」），
+   空着别留一条秃边框和一块空白 —— :empty 要求「一个子节点都没有」，innerHTML='' 正好满足。 */
+.side-foot:empty{display:none}
+
+/* ---------- 主区 ---------- */
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(244,245,247,.9);backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);padding:10px 20px;display:flex;align-items:center;gap:10px;min-height:52px}
+.topbar .ttl{font-size:15.5px;font-weight:600}
+.main{padding:16px 20px 64px;max-width:1280px;width:100%}
+.dbar{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:#fff;
+  border-radius:var(--r);padding:9px 13px;font-size:12.5px;color:var(--mut);margin-bottom:14px}
+.dbar .ico{width:15px;height:15px;flex:0 0 15px;stroke:var(--acc);fill:none;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+.dbar b{color:var(--txt);font-weight:600}
+.dbar .fname{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--txt)}
+.dbar .spacer{flex:1}
+
+/* ---------- 通用件 ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.card+.card{margin-top:13px}
+.card.lacc{border-left:3px solid var(--acc)}
+.grid{display:grid;gap:12px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:1fr 1fr}
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g3{grid-template-columns:1fr}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:13px 15px;
+  border-left:3px solid var(--line)}
+.stat .k{font-size:11.5px;color:var(--mut)}
+.stat .v{font-size:25px;font-weight:600;line-height:1.15;margin-top:3px;letter-spacing:-.5px}
+.stat .s{font-size:11.5px;color:var(--mut2);margin-top:3px}
+h2.sec{font-size:12.5px;color:var(--mut);font-weight:700;margin:24px 0 10px;letter-spacing:.03em;text-transform:uppercase}
+h2.sec:first-child{margin-top:0}
+.muted{color:var(--mut)}
+.mini{font-size:12px;color:var(--mut2)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:20px;
+  font-size:11.5px;line-height:19px;white-space:nowrap;font-weight:500}
+.tag{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:5px;font-size:11px;
+  color:var(--mut);background:#fafbfc}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11.5px;color:var(--mut);font-weight:600;padding:8px 10px;
+  border-bottom:1px solid var(--line);white-space:nowrap;background:#fcfcfd}
+td{padding:10px;border-bottom:1px solid var(--line2);vertical-align:top}
+tr.clickable:hover td{background:#fafbfc;cursor:pointer}
+tr:last-child td{border-bottom:0}
+.inp,select,textarea{border:1px solid var(--line);border-radius:7px;padding:6px 9px;font:inherit;
+  background:#fff;color:var(--txt)}
+/* 统一控件高度：光靠同一套 padding 对不齐 —— WebKit 的 <select> 走原生外观，
+   **不认作者写的 line-height**，而 <input> 会吃 body 的 14px/1.6。
+   实测（2026-10-12）：同一行里搜索框 36.4px、仓库下拉 22.0px，差 14.4px，顶边还错开 7.2px。
+   显式给高度才对齐。排除 multiple 的 select —— 「依赖分支」那个 size="4" 压成 34px 就没法选了。 */
+.inp,select:not([multiple]){height:34px}
+.inp:focus,select:focus,textarea:focus{outline:2px solid var(--accbg);border-color:var(--acc)}
+.inp[readonly]{background:#f8f9fb;color:var(--mut)}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.55}
+.btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 12px;font:inherit;
+  font-size:13px;cursor:pointer;color:var(--txt);white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:#f7f8fa}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#1d4ed8}
+.btn.sm{padding:3px 9px;font-size:12px}
+.btn.link{border:0;background:transparent;color:var(--acc);padding:2px 4px}
+.btn.link.dgr{color:var(--dgr)}
+.btn.dgr{border-color:#fecaca;color:var(--dgr)}
+.btn.dgr:hover{background:#fff5f5;border-color:#fca5a5}
+/* 状态一键切换：已上线方向用绿、撤回方向用灰 */
+.btn.ok{border-color:#bbf7d0;color:#15803d;background:#f0fdf4}
+.btn.ok:hover{background:#dcfce7;border-color:#86efac}
+.btn.undo{border-color:#e5e7eb;color:#6b7280;background:#f9fafb}
+.btn.undo:hover{background:#f1f3f5;border-color:#d1d5db}
+/* 状态切换后行可能从当前页签消失，给个短动画示意 */
+@keyframes flip{from{transform:scale(1.14)}to{transform:scale(1)}}
+.chip.flip{animation:flip .28s ease-out}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.busy{position:relative;color:transparent!important}
+.btn.busy:after{content:"";position:absolute;inset:0;margin:auto;width:12px;height:12px;
+  border:2px solid currentColor;border-top-color:transparent;border-radius:50%;
+  animation:spin .7s linear infinite;color:#fff}
+.btn.busy:not(.pri):after{color:var(--acc)}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* ── 状态开关：待上线(关) ⇄ 已上线(开)；已废弃(关·虚线环) → 待上线 ─────
+   用 <button role="switch"> 而不是 <label><input type=checkbox></label>：
+   WebKit 点 label 会「先派发 label 上的 click，再补一次 input 上的 click」，
+   而我们的处理器挂在 document 上按 [data-act] 找 —— 一次点击会被算两遍，
+   开关净效果为零。button 没这个坑，还白拿键盘可达（Tab + 空格/回车）。
+
+   「果冻」是三层做出来的，全 CSS、零定时器 —— 不能和 render() 的整块重建打架：
+     ① 静止过渡：位移用带回弹的 curve（末段越界一点点再收回），按下时滑块变宽（捏一下）
+     ② 拨动瞬间额外挂一次 @keyframes：滑块**拉长 → 冲过头 → 压扁 → 回圆**，
+        这才是 squash & stretch，也就是果冻观感的真正来源 —— 纯 transition 做不出来
+     ③ 轨道同步做一次 scaleX 脉冲，两头不脱节
+   ②③ 只在「被拨的那一颗」上临时加 class 触发（JS 里 remove → 强制 reflow → add），
+   所以整页首屏渲染时不会有几十个开关一起弹。 */
+.sw{position:relative;display:inline-block;width:40px;height:22px;padding:0;border:0;background:none;
+  cursor:pointer;vertical-align:middle;-webkit-tap-highlight-color:transparent;flex:0 0 auto}
+.sw .tr{position:absolute;inset:0;border-radius:999px;background:#e3e7ec;
+  box-shadow:inset 0 1px 2px rgba(16,24,40,.10);
+  transition:background .30s cubic-bezier(.4,0,.2,1),box-shadow .30s cubic-bezier(.4,0,.2,1)}
+.sw .kn{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 2px rgba(16,24,40,.30),0 0 0 .5px rgba(16,24,40,.05);
+  transition:transform .42s cubic-bezier(.2,1.7,.35,1),width .18s cubic-bezier(.4,0,.2,1),
+    box-shadow .42s cubic-bezier(.2,1.7,.35,1)}
+.sw:hover .kn{box-shadow:0 1px 3px rgba(16,24,40,.34),0 0 0 4px rgba(37,99,235,.10)}
+.sw[data-on="1"] .tr{background:#16a34a;box-shadow:inset 0 1px 2px rgba(6,54,26,.22),
+  0 0 0 3px rgba(22,163,74,.10)}
+.sw[data-on="1"] .kn{transform:translateX(18px)}
+.sw[data-on="1"]:hover .kn{box-shadow:0 1px 3px rgba(16,24,40,.34),0 0 0 4px rgba(22,163,74,.22)}
+.sw:active .kn{width:19px}                                   /* 捏一下 */
+.sw[data-on="1"]:active .kn{transform:translateX(15px)}      /* 变宽后少滑 3px，右沿贴着不动 */
+.sw:focus-visible{outline:none}
+.sw:focus-visible .tr{box-shadow:0 0 0 3px rgba(37,99,235,.35)}
+/* 已废弃不是普通的「关」：滑块加虚线环，轨道压得更浅，和「待上线」区分开 */
+.sw[data-st="abandoned"] .kn{border:1px dashed #b9c0ca}
+.sw[data-st="abandoned"] .tr{background:#eef0f3}
+
+/* 果冻关键帧。三套分别对应 关→开 / 开→关 / 关→关
+   —— 最后一种是「已废弃 → 待上线」：状态虽然都是「关」，但位置不动、
+   原地弹一下，否则用户点完看不出任何反应（这是最容易被忽略的一种）。 */
+/* scaleX 拉长的同时 scaleY 压扁（体积守恒的错觉），这才是「果冻」；
+   只拉长不加压扁，看着更像被拉扯的橡皮糖，不像果冻。 */
+@keyframes knOn{
+  0%  {transform:translateX(0)      scaleX(1)    scaleY(1)}
+  28% {transform:translateX(15.2px) scaleX(1.36) scaleY(.82)}   /* 拉长，像被一把拽出去 */
+  48% {transform:translateX(20.8px) scaleX(1.05) scaleY(.97)}   /* 冲过头 */
+  66% {transform:translateX(16.2px) scaleX(.90)  scaleY(1.08)}  /* 回弹 + 反向压扁 */
+  84% {transform:translateX(18.8px) scaleX(1.06) scaleY(.96)}
+  100%{transform:translateX(18px)   scaleX(1)    scaleY(1)}     /* 落回 data-on 的声明值，收尾无跳变 */
+}
+@keyframes knOff{
+  0%  {transform:translateX(18px)   scaleX(1)    scaleY(1)}
+  28% {transform:translateX(2.8px)  scaleX(1.36) scaleY(.82)}
+  48% {transform:translateX(-2.8px) scaleX(1.05) scaleY(.97)}
+  66% {transform:translateX(1.8px)  scaleX(.90)  scaleY(1.08)}
+  84% {transform:translateX(-.8px)  scaleX(1.06) scaleY(.96)}
+  100%{transform:translateX(0)      scaleX(1)    scaleY(1)}
+}
+@keyframes knPulse{
+  0%  {transform:translateX(0) scaleX(1)    scaleY(1)}
+  28% {transform:translateX(0) scaleX(1.30) scaleY(.84)}
+  52% {transform:translateX(0) scaleX(.88)  scaleY(1.07)}
+  76% {transform:translateX(0) scaleX(1.09) scaleY(.95)}
+  100%{transform:translateX(0) scaleX(1)    scaleY(1)}
+}
+@keyframes trJelly{
+  0%  {transform:scaleX(1)}
+  28% {transform:scaleX(1.07)}
+  55% {transform:scaleX(.965)}
+  100%{transform:scaleX(1)}
+}
+.sw.jelly-on   .kn{animation:knOn    .58s linear both}
+.sw.jelly-off  .kn{animation:knOff   .58s linear both}
+.sw.jelly-pulse .kn{animation:knPulse .46s linear both}
+.sw.jelly-on .tr, .sw.jelly-off .tr, .sw.jelly-pulse .tr{animation:trJelly .58s linear both}
+
+/* 拨完之后这一行不再属于当前页签时，**先淡出再移除** ——
+   原先是一把 render() 直接把行抹掉，用户只看到「点一下分支就没了」，
+   根本来不及看清开关发生了什么。（表格行上的 transform 各家 WebKit 行为不一致，
+   所以这里只做 opacity，不做位移。）前 38% 保持全不透明，把时间让给开关的果冻。 */
+tr.row-out{animation:rowOut .62s cubic-bezier(.4,0,.2,1) both;pointer-events:none}
+@keyframes rowOut{
+  0%  {opacity:1}
+  38% {opacity:1}
+  100%{opacity:0}
+}
+/* 详情页头部要带一个状态词，列表行不用（列头 + 状态 chip 已经说明白了） */
+.swbox{display:inline-flex;align-items:center;gap:7px;vertical-align:middle}
+.bar{height:5px;border-radius:3px;background:#eceef1;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.flexr{display:flex;gap:10px;align-items:center}
+.wrap{flex-wrap:wrap}
+.spacer{flex:1}
+details.code{margin-top:8px}
+details.code summary{cursor:pointer;color:var(--acc);font-size:12px;list-style:none}
+details.code summary::-webkit-details-marker{display:none}
+details.code summary:before{content:"▸ ";color:var(--mut2)}
+details.code[open] summary:before{content:"▾ "}
+/* 正文上方的工具条。「复制原文」必须一直够得着 —— 正文可能是几万字 SQL，
+   pre 里有 max-height + overflow:auto，工具条跟着一起滚就会找不到。
+   所以 bar 留在 pre 外面（不随 pre 滚），和 pre 之间用 0 间距贴合。 */
+details.code .cbar{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:0 2px}
+details.code .cbar .mini{color:var(--mut2)}
+details.code pre{background:#fbfcfd;border:1px solid var(--line);border-radius:7px;padding:10px;
+  overflow:auto;max-height:260px;margin:6px 0 0;font-size:12.5px;line-height:1.55;
+  font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+details.code pre.bad{color:var(--mut2);font-family:inherit;background:#fafbfc}
+.kv{display:flex;gap:8px;font-size:12.5px;margin:3px 0}
+.kv b{color:var(--mut);font-weight:400;flex:0 0 86px}
+.ck{display:flex;gap:9px;align-items:flex-start}
+.ck input{margin:3px 0 0;width:15px;height:15px;accent-color:var(--acc);cursor:pointer;flex:0 0 auto}
+.ck .tx{flex:1;min-width:0}
+.ck.done .nm{color:var(--mut);text-decoration:line-through}
+/* ── 依赖分支选择器（分支弹窗）──────────────────────────────────────
+   ★ 不用原生 <select multiple>：macOS 下 optgroup 的组名压根不渲染，
+     分支一多就只剩 4 行滚动窗口，几十条里靠肉眼翻是没法用的
+     （用户 2026-12-08 原话：「这个分支太多时，选择框有问题，应该改为级联或者其他选择框，并且支持搜索」）。
+   结构：已选 chips → 搜索框 → 按仓库分组的可点列表（组名 sticky）。 */
+.dep{border:1px solid var(--line);border-radius:7px;padding:8px;background:#fff}
+.dpchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px;min-height:22px;align-items:center}
+.dpchip{display:inline-flex;align-items:center;gap:5px;background:var(--accbg);color:var(--acc);
+  border-radius:20px;padding:2px 4px 2px 9px;font-size:12px;max-width:100%}
+.dpchip .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dpchip [data-act]{cursor:pointer;font-weight:700;opacity:.7;padding:0 4px;border-radius:50%}
+.dpchip [data-act]:hover{opacity:1;background:#dbe7ff}
+.dplist{margin-top:7px;max-height:190px;overflow:auto;border-top:1px solid var(--line2)}
+.dprepo{position:sticky;top:0;z-index:1;background:#fafbfd;color:var(--mut);font-size:11px;
+  padding:5px 6px;display:flex;gap:6px;justify-content:space-between;border-bottom:1px solid var(--line2)}
+.dprow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;
+  cursor:pointer;font-size:12.5px}
+.dprow:hover{background:#f6f8fb}
+.dprow.on{background:var(--accbg)}
+.dprow .dpbox{width:14px;height:14px;flex:0 0 14px;border:1px solid #cfd6e0;border-radius:4px;
+  display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;background:#fff}
+.dprow.on .dpbox{background:var(--acc);border-color:var(--acc)}
+.dprow .mini{margin-left:auto;color:var(--mut2);max-width:55%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+/* ── 物料卡片拖动排序（分支详情页）────────────────────────────────
+   只有左侧的「抓手」可拖，不是整卡可拖。理由：
+   ① 卡片里有勾选框 / 编辑 / 删除按钮，整卡 draggable 会和它们抢事件；
+   ② 正文预览可能是几万字的 SQL，整卡 draggable 会让 WebKit 把
+      「mousedown + 拖动」当成拖拽，**框里的文字就没法用鼠标选中了** —— 实打实的退步。 */
+.artcard{display:flex;gap:7px;align-items:flex-start;position:relative}
+.artcard>.ck{flex:1;min-width:0}
+/* 抓手：整条左槽都是热区（align-self:stretch），但**字形要贴顶**，跟勾选框同一行。
+   第一版写成 align-items:center 是错的 —— 卡片有备注 / 正文预览时会撑到 2~3 行高，
+   字形就被居中到第二行去了，看上去像是备注那一行的小圆点（实测截图确认）。
+   padding-top:3px 正好对上 .ck input 的 margin-top:3px（见上面 .ck 那条）。 */
+.grip{flex:0 0 auto;align-self:stretch;display:flex;align-items:flex-start;padding:3px 1px 0 0;
+  color:var(--mut2);cursor:grab;font-size:15px;line-height:1;user-select:none;-webkit-user-select:none}
+.grip:hover{color:var(--acc)}
+.grip:active{cursor:grabbing}
+.artcard.dragging{opacity:.42}
+.artcard.drop-line::after{content:"";position:absolute;left:0;right:0;top:-7px;height:2px;
+  border-radius:2px;background:var(--acc)}
+.artcard.drop-line.down::after{top:auto;bottom:-7px}
+.risk{display:flex;gap:10px;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line);
+  margin-bottom:8px;background:#fff}
+.risk .ic{width:15px;height:15px;border-radius:50%;flex:0 0 15px;margin-top:4px}
+.risk .tx{font-size:13px}
+.risk.danger{border-color:#fecaca;background:#fff8f8}
+.risk.warn{border-color:#fde68a;background:#fffdf5}
+.risk.info{border-color:#bfdbfe;background:#f8fbff}
+.onboard{background:linear-gradient(180deg,#fbfdff,#fff);border:1px solid var(--line);
+  border-radius:12px;padding:30px 26px;text-align:center}
+.onboard h3{margin:0 0 6px;font-size:17px}
+.onboard p{margin:0;color:var(--mut);font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0;text-align:left}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,1fr)}}
+.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fff}
+.step .no{width:20px;height:20px;border-radius:50%;background:var(--accbg);color:var(--acc);
+  font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-bottom:7px}
+.step .h{font-size:13px;font-weight:600}
+.step .d{font-size:11.5px;color:var(--mut2);margin-top:2px;line-height:1.5}
+.emp{padding:24px;text-align:center;color:var(--mut2);font-size:13px}
+.notebox{background:#fffdf5;border:1px solid #fde68a;color:#8a5a00;border-radius:var(--r);
+  padding:9px 12px;font-size:12px;margin-bottom:13px}
+.notebox b{color:#7c4a00}
+.notebox.blue{background:#f6f9ff;border-color:#cfe0ff;color:#2a4f8f}
+.notebox.blue b{color:#1e3f77}
+.notebox.dgr{background:#fff8f8;border-color:#fecaca;color:#9b1c1c}
+.notebox.dgr b{color:#7f1d1d}
+.repocard{display:flex;gap:13px;align-items:flex-start;padding:13px 15px;border:1px solid var(--line);
+  border-radius:var(--r);background:#fff;border-left:3px solid #0ea5e9}
+.repocard+.repocard{margin-top:10px}
+.repocard .nm{font-weight:600;font-size:14px}
+.repocard .pth{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--mut2);
+  margin-top:2px;word-break:break-all}
+.repocard .meta{margin-top:8px;display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.repocard .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:340px}
+
+/* ---------- 弹窗 ---------- */
+.mask{position:fixed;inset:0;background:rgba(16,20,26,.42);display:flex;align-items:flex-start;
+  justify-content:center;padding:46px 16px;overflow:auto;z-index:100}
+.mask.hide{display:none}
+.dlg{background:#fff;border-radius:11px;width:100%;max-width:780px;box-shadow:0 18px 48px rgba(16,20,26,.22);
+  position:relative}
+.dlg.wide{max-width:940px}
+.dlg header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.dlg header h3{margin:0;font-size:15px}
+.dlg .body{padding:16px 18px;max-height:66vh;overflow:auto}
+.dlg footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;
+  justify-content:flex-end;background:#fcfcfd;border-radius:0 0 11px 11px}
+
+/* ---------- 弹窗右下角拉缩 ----------
+   `.rz` = 已经被拉过：宽高由**行内 style** 说了算，所以必须 max-width:none
+   （否则被 .dlg / .dlg.wide 的 780 / 940 卡住，往右拉不动）。
+   ⚠️ 这条必须排在 .dlg.wide 之后 —— 两个选择器特异性相同，靠顺序决胜。 */
+.dlg.rz{display:flex;flex-direction:column;max-width:none}
+.dlg.rz .body{flex:1 1 auto;min-height:0;max-height:none}
+/* 主输入框跟着弹窗一起长 —— 不然把弹窗拉高只多出一片空白，等于白拉。
+   最小高度写在 CSS 里（不再写行内 style）：一是拉过之后要放小一点（`min-height` 收窄放在下面），
+   行内样式会压过样式表、改不动；二是「同一件事只写一处」。 */
+.body.grow > textarea{min-height:420px}
+.gbox > textarea{min-height:180px}
+.dlg.rz .body.grow{display:flex;flex-direction:column}
+.dlg.rz .body.grow > textarea{flex:1 1 0;min-height:120px}
+.dlg.rz .gbox{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.dlg.rz .gbox > textarea{flex:1 1 0;min-height:80px}
+/* 手柄本体：右下角一对直角线，hover 变深。18px 见方，正好落在页脚 18px 内边距里 */
+.dlg .rsz{position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:6;cursor:nwse-resize;
+  display:flex;align-items:flex-end;justify-content:flex-end;padding:0 3px 3px 0}
+.dlg .rsz i{width:9px;height:9px;border-right:2px solid #b6c0cc;border-bottom:2px solid #b6c0cc;
+  border-radius:0 0 2px 0;transition:border-color .15s}
+.dlg .rsz:hover i{border-color:#7c8794}
+/* 拖拽期间：鼠标保持斜双箭头、不许选中文字（否则一路划出一片蓝色） */
+body.rzdrag,body.rzdrag *{cursor:nwse-resize!important;user-select:none!important}
+
+.frm{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.frm .full{grid-column:1/-1}
+.frm label,.gbox label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+/* 内容框的独立容器：从 .frm 网格里挪出来，拉大弹窗时才知道该长谁 */
+.gbox{margin-top:12px}
+.frm .inp,.frm select,.frm textarea{width:100%}
+.frm .hint{font-size:11px;color:var(--mut2);margin-top:4px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;background:#1b1f27;color:#fff;
+  padding:9px 16px;border-radius:20px;font-size:13px;z-index:200;opacity:0;transition:.2s;
+  pointer-events:none;max-width:80vw;text-align:center}
+.toast.on{opacity:1;bottom:34px}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}
+
+/* ---------- 状态页签 ---------- */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 13px}
+.tabs .tab{border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--mut);
+  cursor:pointer;padding:8px 13px;display:flex;align-items:center;gap:7px;
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s,background .15s}
+.tabs .tab:hover{color:var(--txt);background:#f6f7f9}
+.tabs .tab.on{color:var(--c);font-weight:600;border-bottom-color:var(--c)}
+.tabs .tab .n{font-size:11px;line-height:17px;padding:0 7px;border-radius:20px;
+  background:#eef1f5;color:var(--mut);font-weight:500}
+.tabs .tab.on .n{background:var(--cb);color:var(--c)}
+
+/* ---------- 表格勾选列 ---------- */
+th.ckcol,td.ckcol{width:38px;text-align:center;padding-right:0}
+.tblck{width:15px;height:15px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+
+/* ---------- 总览「按仓库看」卡片：选中态 ---------- */
+.pickcard{border-left:3px solid var(--line);cursor:pointer;
+  transition:border-color .15s,box-shadow .15s,background .15s}
+.pickcard:hover{border-color:#cbd5e1;background:#fcfdff}
+.pickcard.on{border-left-color:#0284c7;border-left-width:4px;background:#f3f9ff;
+  box-shadow:0 2px 10px rgba(2,132,199,.13)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <h1>分支看板 <span class="badge" id="verBadge">v2</span></h1>
+      <p>Branch Release Ledger</p>
+    </div>
+    <div class="repo-pick">
+      <label>当前仓库 · 全局筛选</label>
+      <select id="repoFilter"></select>
+      <p class="sub" id="repoPickSub"></p>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-slide" id="navSlide"></div>
+      <div class="nav-list" id="navList"></div>
+    </nav>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+  <main>
+    <div class="topbar">
+      <span class="ttl" id="topTitle">总览</span>
+      <span class="spacer"></span>
+      <span class="flexr" id="topActions"></span>
+    </div>
+    <div class="main">
+      <div id="dataBar"></div>
+      <div id="view"></div>
+    </div>
+  </main>
+</div>
+<div class="mask hide" id="mask"><div class="dlg" id="dlg"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================================
+   分支看板 · index.html (v2 · Mac App 版)
+   -------------------------------------------------------------------------
+   数据/能力来源（三种形态，优先级从上到下）：
+     1. Mac App   —— window.__LEDGER_MODE==='mac'，数据在 SQLite（ledger.db）。
+                     外壳在 atDocumentStart 只注入桥和运行模式；**台账数据由页面 boot
+                     时回桥现读**（ledgerBridge.call('loadState' / 'loadConfig')）。
+                     2026-10-23 之前是把启动瞬间的库状态烤进 WKUserScript 的，
+                     重载页面时注入的还是旧快照，紧接着 boot 的 render()→save()
+                     把它整表写回库，把启动后新增的数据抹掉过一整条仓库。
+     2. uTools    —— window.Ledger（preload.js 注入）。
+     3. 浏览器直开 —— localStorage + 模拟 git，仅用于预览界面。
+   铁律：load() 永不 seed 示例数据 —— 示例只能由「载入示例数据」按钮触发。
+   ========================================================================= */
+
+/* ========================= 1. 常量 ========================= */
+const KEY = 'branch-ledger';
+const SECTIONS = {2:'上线脚本', 3:'配置变更', 4:'定时任务'};
+/* 分支状态只保留三态；这个顺序就是「分支台账」页三个页签的顺序。
+   历史上出现过的 dev(开发中) / test(测试中) 在 migrate() 里统一归并到 ready(待上线)。 */
+const STATUS = {
+  ready:     {t:'待上线', c:'#b45309', b:'#fef3c7'},
+  released:  {t:'已上线', c:'#15803d', b:'#dcfce7'},
+  abandoned: {t:'已废弃', c:'#9ca3af', b:'#f3f4f6'}
+};
+const STATUS_ORDER = ['ready','released','abandoned'];
+/* 旧状态 → 新状态（只在 migrate 里用一次） */
+const STATUS_ALIAS = { dev:'ready', test:'ready', done:'released', online:'released', dropped:'abandoned' };
+const REPO_KINDS = ['后端','前端','开放平台','其他'];
+/* 物料类型的「出厂默认」。用户可在「物料类型」页任意增删改，改完存进台账。 */
+const DEFAULT_TYPES = [
+  {k:'sql',     t:'SQL 脚本',       c:'#2563eb', sec:2, fence:'sql'},
+  {k:'nacos',   t:'Nacos 配置',     c:'#7c3aed', sec:3, fence:'yaml'},
+  {k:'gateway', t:'网关白名单',     c:'#0d9488', sec:3, fence:'yaml'},
+  {k:'bpmn',    t:'流程定义',       c:'#c2410c', sec:3, fence:'xml'},
+  {k:'procdef', t:'流程监听器配置',  c:'#b45309', sec:3, fence:'sql'},
+  {k:'pom',     t:'依赖/构建',      c:'#4b5563', sec:3, fence:'xml'},
+  {k:'mq',      t:'MQ 配置',        c:'#9333ea', sec:3, fence:'json'},
+  {k:'job',     t:'XXL-Job 任务',   c:'#0891b2', sec:4, fence:''},
+  {k:'front',   t:'前端发布',       c:'#db2777', sec:3, fence:''},
+  {k:'other',   t:'其他',           c:'#64748b', sec:3, fence:''}
+];
+
+/* ========================= 2. 状态 ========================= */
+/* 首次打开（磁盘上没有台账文件）返回这个：空，且不含任何示例 */
+function emptyState(){
+  return {
+    ver: 2,
+    repos: [], branches: [],
+    typeDefs: JSON.parse(JSON.stringify(DEFAULT_TYPES)),
+    ui: { view:'dashboard', repoFilter:'', q:'', fStatus:'ready', fType:'', onlyUnexec:false,
+          detail:null, plan:{ env:'PROD', title:'', sel:[] } }
+  };
+}
+/* 示例数据 —— 只由按钮触发，绝不自动调用 */
+function seedState(){
+  const s = emptyState();
+  s.repos = [
+    {id:'r1', name:'demo-service', kind:'后端',
+     path:'~/Projects/demo-service',
+     main:'origin/master', current:'develop-1.4.0', branchCount:0, remoteCount:0,
+     lastFetchAt:'', note:'示例：后端服务'},
+    {id:'r2', name:'demo-gateway', kind:'开放平台',
+     path:'~/Projects/demo-gateway',
+     main:'origin/master', current:'master', branchCount:0, remoteCount:0,
+     lastFetchAt:'', note:'示例：对外开放网关'},
+    {id:'r3', name:'demo-web', kind:'前端', path:'', main:'', current:'',
+     branchCount:0, remoteCount:0, lastFetchAt:'', note:'（示例：前端仓库未接路径）'}
+  ];
+  s.branches = [
+    { id:'b1', repoId:'r1', name:'develop-1.4.0', title:'订单导出两阶段改造',
+      desc:'订单导出拆成「申请 + 异步生成」两阶段：建申请表、按批次产出文件、结果回写与到期清理。',
+      owner:'dev', status:'ready', env:'PROD', masterBase:'1a2b3c4d5e6', masterBaseHow:'merge-snapshot',
+      lastCommitAt:'2026-09-28', releasedAt:'', lastFetchAt:'',
+      modules:['demo-biz','demo-api','demo-admin'],
+      dependsOn:['b2'], commits:[],
+      notes:'导出任务用的是 b2 引入的公共任务框架 —— 两个分支必须合并成一个构建上线。',
+      artifacts:[
+        {id:'a1', type:'sql', name:'【order_export_apply】导出申请表建表',
+         executed:false, note:'幂等（表存在则跳过）。生产首建。', content:'-- 幂等：表不存在才建\nDECLARE\n  cnt NUMBER;\nBEGIN\n  SELECT COUNT(1) INTO cnt FROM user_tables WHERE table_name = \'ORDER_EXPORT_APPLY\';\n  IF cnt = 0 THEN EXECUTE IMMEDIATE \'CREATE TABLE ...\'; END IF;\nEND;\n/'},
+        {id:'a2', type:'sql', name:'【order_export_task】加列 batch_no / file_url',
+         executed:false, note:'新增两列。必须先于前端上线。',
+         content:'ALTER TABLE DEMO.ORDER_EXPORT_TASK\n  ADD (batch_no VARCHAR2(64), file_url VARCHAR2(512));'},
+        {id:'a3', type:'procdef', name:'【SYS_CONFIG_PROC_DEF】KEY91_1001 → demoV2Listener',
+         executed:false, note:'仓内无种子脚本（UAT 手工配的）。生产必须补。',
+         content:'UPDATE DEMO_FLOWABLE.SYS_CONFIG_PROC_DEF SET LISTENER_IMPL_BEAN_NAME = \'demoV2Listener\'\n WHERE PROC_DEF_KEY IN (\'KEY91_1001\') AND DELETE_FLAG = 0;\nCOMMIT;'},
+        {id:'a4', type:'nacos', name:'export.max-batch-size 调成 5000',
+         executed:false, note:'不配 → 沿用默认 1000，大单量会拆成很多批（不报错，只是慢）。',
+         content:'export:\n  max-batch-size: 5000'}
+      ]},
+    { id:'b2', repoId:'r1', name:'develop-1.3.8', title:'公共任务框架 V2',
+      desc:'把异步任务统一到公共框架：统一调度、进度上报、失败重试。',
+      owner:'dev', status:'ready', env:'PROD', masterBase:'7f8e9d0c1b2', masterBaseHow:'merge-snapshot',
+      lastCommitAt:'2026-09-23', releasedAt:'', lastFetchAt:'',
+      modules:['demo-admin','demo-common'], dependsOn:[], commits:[],
+      notes:'本分支没有导出业务代码；导出用到的任务注册与进度上报全在 b1。',
+      artifacts:[
+        {id:'a10', type:'sql', name:'【task_progress】任务进度表', executed:false,
+         note:'仓库内没有 DDL，需从环境导出后确认。',
+         content:'CREATE TABLE DEMO.TASK_PROGRESS (\n  ID NUMBER(20,0), TASK_KEY VARCHAR2(256), PERCENT NUMBER(3,0)\n);'}
+      ]},
+    { id:'b3', repoId:'r2', name:'dev-export-api', title:'导出结果对外聚合',
+      desc:'网关侧按 apply_no 把多批导出结果聚合回一张申请单，对外一张申请单只返回一条。',
+      owner:'dev', status:'ready', env:'PROD', masterBase:'', masterBaseHow:'',
+      lastCommitAt:'2026-10-08', releasedAt:'', lastFetchAt:'',
+      modules:['demo-gateway'], dependsOn:['b1'], commits:[],
+      notes:'无自有 SQL；依赖 b1 的「加列 batch_no」先上，否则聚合取不到批次。', artifacts:[]},
+    { id:'b6', repoId:'r3', name:'feature/v1.4.0', title:'导出页 V2 改版',
+      desc:'导出申请页改成「申请单 + 批次」两级展示，新增批次进度与重试入口。',
+      owner:'', status:'ready', env:'PROD', masterBase:'', masterBaseHow:'',
+      lastCommitAt:'2026-09-30', releasedAt:'', lastFetchAt:'',
+      modules:['demo-web'], dependsOn:['b1'], commits:[],
+      notes:'无 SQL，只有前端包；需与后端 b1 同批发。',
+      artifacts:[{id:'a30', type:'front', name:'前端包 demo-web（feature/v1.4.0）',
+        executed:false, note:'与后端 b1 同批发布，否则接口字段对不上。', content:'制品：web-1.4.0.tar.gz'}]},
+    { id:'b7', repoId:'r1', name:'hotfix/1.3.9', title:'导出编码修正',
+      desc:'导出文件中文乱码的紧急修复，已随 1.3.9 上线。',
+      owner:'dev', status:'released', env:'PROD', masterBase:'7f8e9d0c1b2', masterBaseHow:'merge-snapshot',
+      lastCommitAt:'2026-09-15', releasedAt:'2026-09-16', lastFetchAt:'',
+      modules:['demo-biz'], dependsOn:[], commits:[],
+      notes:'已上线，留作对照示例。', artifacts:[]},
+    { id:'b8', repoId:'r2', name:'dev-old-gateway', title:'旧网关改造（已停用）',
+      desc:'方案调整后废弃，代码不再合入。',
+      owner:'', status:'abandoned', env:'PROD', masterBase:'', masterBaseHow:'',
+      lastCommitAt:'2026-06-18', releasedAt:'', lastFetchAt:'',
+      modules:['demo-gateway'], dependsOn:[], commits:[],
+      notes:'示例：已废弃分支。', artifacts:[]}
+  ];
+  s.ui.plan = {env:'PROD', title:'订单导出改造', sel:['b1','b2','b6']};
+  return s;
+}
+
+/* ========================= 3. 数据层 =========================
+   三种运行形态，同一个 load() 语义：
+     Mac App  —— window.__LEDGER_MODE==='mac'：数据在 SQLite。
+                 ★ 启动数据**不**由外壳注入，页面 boot 时回桥现读
+                 （ledgerBridge.call('loadState' / 'loadConfig')）。
+                 2026-10-15 及以前外壳用 WKUserScript 把启动瞬间的库状态
+                 烤进页面（window.__LEDGER_BOOT）。那份快照在建 WKWebView 时
+                 就定死了，而 WKUserScript 每次页面加载都会重跑一遍 ——
+                 ⌘R 重载或 WebKit 进程重启后，页面拿到的还是旧值，紧接着
+                 boot() 的 render() → save() 又把这份旧状态整表写回库，
+                 启动后新增的仓库 / 分支 / 物料被当场抹掉（实测丢过一整条仓库）。
+                 现读没有这个问题：重载多少次，读到的都是当次磁盘上的最新数据。
+                 写类走 ledgerBridge.post()（fire-and-forget）。
+     uTools   —— window.Ledger（preload.js 注入）。
+     浏览器   —— localStorage + 模拟 git，仅用于预览界面。
+   铁律：load() 永不 seed 示例数据 —— 示例只能由「载入示例数据」按钮触发。
+   ============================================================= */
+const MAC = (window.__LEDGER_MODE === 'mac' && window.ledgerBridge) ? window.ledgerBridge : null;
+const UT  = MAC ? null : (window.Ledger || null);   // uTools preload；Mac 形态下用不到
+/* Mac 形态下 CFG 由 boot 现读填充（bootMac）；先给空值，fixRoot() 对空串是 no-op */
+let CFG = MAC ? { root:'', repos:[] }
+            : UT ? UT.loadConfig()
+            : { root: '', repos: [] };
+
+/* ★ CFG.root 必须是**字符串路径**，但历史上它被写成过对象。
+   根因（2026-10-14 定位）：Swift 侧 pickDir 走的是 pickDirectory(title:)，
+   返回的是 `Git.inspectRepo(path)` 的**整个对象** {path,name,isRepo,main,current,branchCount}；
+   而 JS 的 pick-root 处理器直接 `CFG.root = p` 把对象存了下去。
+   于是模板里 `esc(CFG.root || '')` → String(对象) → 设置页就显示成「[object Object]」，
+   而且「保存根目录」会把这个假字符串再写回去一遍。
+   修法分两侧：
+     写入口 —— pick-root 只取 .path（见 click 分支），不再写坏；
+     读取口 —— 全部走 rootPath() 归一化，并且启动时迁移一次历史脏数据。 */
+const rootPath = v => (typeof v === 'string') ? v
+                    : (v && typeof v.path === 'string') ? v.path : '';
+/* 启动时迁移一次历史脏数据。抽成具名函数是为了**能被自检直接调用** ——
+   沙箱库里的 CFG.root 一直是字符串，光跑启动流程测不出这条路径
+   （这正是 6.4「自检临时库测不出来」那类坑）。返回 true 表示真的修过。 */
+function fixRoot(){
+  const fixed = rootPath(CFG.root);
+  if (fixed === CFG.root) return false;
+  CFG.root = fixed; saveConfig();
+  return true;
+}
+fixRoot();
+/* 注意：这里必须是 var —— 「载入示例数据」「清空台账」都会整体替换 S */
+var S = load();
+const Busy = { key: null };             // 正在跑的动作（fetch:r1 / co:b1 / fetch:all / scan）
+
+/* 存储位置只在界面上做定性说明，不展示磁盘路径 */
+const STORE_LABEL = MAC ? '本机 SQLite' : UT ? '本机 JSON 台账' : '浏览器本地';
+/* 版本号由外壳从 Info.plist 注入（唯一来源是 build.sh 的 VERSION_DEFAULT）；
+   浏览器 / uTools 形态没有 bundle，退回空串，「版本」卡片会显示 — */
+const APP_VERSION = String(window.__LEDGER_VERSION || '').trim();
+/* 「检查更新」查的就是这个仓库的 Release */
+const GH_REPO = '2283011135/branch-ledger-app';
+const GH_RELEASES = 'https://github.com/' + GH_REPO + '/releases';
+
+function load(){
+  try{
+    /* Mac 形态不走这里 —— 启动数据由 bootMac() 回桥现读，见第 3 节开头 */
+    if (UT){ const d = UT.load(); return (d && d.repos) ? migrate(d) : emptyState(); }
+    const raw = localStorage.getItem(KEY);
+    return raw ? migrate(JSON.parse(raw)) : emptyState();      // ← 没有就是空，绝不 seed
+  }catch(e){ return emptyState(); }
+}
+function migrate(d){
+  d.ver = 2;
+  if (!Array.isArray(d.typeDefs) || !d.typeDefs.length)
+    d.typeDefs = JSON.parse(JSON.stringify(DEFAULT_TYPES));
+  if (!d.ui) d.ui = {};
+  if (!d.ui.plan) d.ui.plan = {env:'PROD', title:'', sel:[]};
+  if (d.ui.repoFilter === undefined) d.ui.repoFilter = '';
+  if (d.ui.fType === undefined) d.ui.fType = '';
+  /* 状态收敛成三态：老的 dev/test 归并到 ready，页签值非法就回到 ready */
+  if (!STATUS[d.ui.fStatus]) d.ui.fStatus = 'ready';
+  (d.repos || []).forEach(r => {
+    if (r.lastFetchAt === undefined) r.lastFetchAt = '';
+    if (r.branchCount === undefined) r.branchCount = 0;
+    if (r.remoteCount === undefined) r.remoteCount = 0;
+    if (r.path === undefined) r.path = '';
+  });
+  (d.branches || []).forEach(b => {
+    if (b.lastFetchAt === undefined) b.lastFetchAt = '';
+    if (!STATUS[b.status]) b.status = STATUS_ALIAS[b.status] || 'ready';
+  });
+  return d;
+}
+/* ★ 启动读台账失败时为 true。此时内存里是空壳，任何一次保存都是拿空数据覆盖磁盘，
+   必须整体拦住 —— 宁可使用户看到空界面后重启，也不能把库写空。 */
+let _bootFailed = false;
+function save(){
+  if (_bootFailed) return;
+  try{
+    if (MAC){ MAC.post('save', { data: S }); return; }
+    if (UT){ UT.save(S); return; }
+    localStorage.setItem(KEY, JSON.stringify(S));
+  }catch(e){ console.warn('保存失败', e); }
+}
+/* 结构变更（加分支/删物料/导入…）用 save()，立刻落盘。
+   文本框逐字输入用 saveSoon()，合并成一次写，避免每敲一个字就把整份台账写一遍。 */
+let _saveTimer = null;
+function saveSoon(){
+  if (!MAC){ save(); return; }
+  clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => { _saveTimer = null; save(); }, 200);
+}
+function saveConfig(){
+  try{
+    if (MAC){ MAC.post('saveConfig', { cfg: CFG }); return; }
+    if (UT){ UT.saveConfig(CFG); }
+  }catch(e){}
+}
+/* 关窗/切后台前把还没写的合并写掉 */
+if (MAC) window.addEventListener('pagehide', () => { if (_saveTimer){ clearTimeout(_saveTimer); _saveTimer = null; save(); } });
+/* uTools / 浏览器形态下 UT.pickDir 是同步的；Mac 下要走桥，统一成 async */
+async function pickDir(){
+  if (MAC) return await MAC.call('pickDir', {});
+  if (UT) return UT.pickDir();
+  return '';
+}
+
+/* ========================= 4. 工具 ========================= */
+const uid = p => p + Math.random().toString(36).slice(2,8);
+const getB = id => S.branches.find(b => b.id === id);
+const getRepo = id => S.repos.find(r => r.id === id) || null;
+const repoName = id => (getRepo(id) || {}).name || '—';
+function getType(k){ return S.typeDefs.find(t => t.k === k) || {k:k, t:k||'其他', c:'#64748b', sec:3, fence:''}; }
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function daysFrom(d){ if(!d) return null;
+  const t = new Date(String(d).slice(0,10) + 'T00:00:00'); if (isNaN(t)) return null;
+  return Math.floor((Date.now() - t.getTime()) / 86400000); }
+function nowStr(){ const d = new Date(), p = n => String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+function todayStr(){ return nowStr().slice(0,10); }
+function typeUsage(k){ return S.branches.reduce((n,b) => n + b.artifacts.filter(a => a.type === k).length, 0); }
+/* 路径拆分（浏览器里没有 node 的 path 模块） */
+function splitPath(p){
+  const s = String(p || '');
+  const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  return i < 0 ? { dir:'', base:s } : { dir:s.slice(0,i), base:s.slice(i+1) };
+}
+/* 全局仓库筛选的唯一口径 */
+function scopedBranches(){
+  const f = S.ui.repoFilter;
+  return f ? S.branches.filter(b => b.repoId === f) : S.branches.slice();
+}
+function scopedArtifacts(){
+  const out = [];
+  scopedBranches().forEach(b => b.artifacts.forEach(a => out.push({b, a})));
+  return out;
+}
+
+/* ========================= 5. Git 适配层 =========================
+   三种形态两套时序：
+     Mac App  —— 全部走 window.ledgerBridge。
+                  * 动作类（inspect/scan/fetch/checkout/readFile/pick…）返回 Promise，调用点必须 await
+                  * 打开类（openPath/openDataDir）fire-and-forget，调用点不关心结果
+     uTools   —— window.Ledger（preload 的 execFileSync，同步返回）
+     浏览器   —— 等价的模拟实现，保证界面还能预览
+   ================================================================ */
+const MockRepo = {
+  /* 模拟"目录下检测到的仓库" */
+  detected: [
+    {name:'demo-service', kind:'后端',     path:'~/Projects/demo-service', main:'origin/master', current:'develop-1.4.0', isRepo:true, branchCount:25},
+    {name:'demo-gateway', kind:'开放平台', path:'~/Projects/demo-gateway', main:'origin/master', current:'master',        isRepo:true, branchCount:5},
+    {name:'demo-admin',   kind:'后端',     path:'~/Projects/demo-admin',   main:'origin/master', current:'master',        isRepo:true, branchCount:6}
+  ],
+  scan: [
+    {name:'demo-service', path:'~/Projects/demo-service',
+     isRepo:true, main:'origin/master', current:'develop-1.4.0', branches:[
+      {name:'develop-1.4.0', lastCommitAt:'2026-09-28', author:'dev', subject:'feat(export): 导出两阶段改造', baseline:'1a2b3c4d5e6', baselineHow:'merge-snapshot', artifacts:[{path:'docs/sql/01_export_apply.sql',status:'A',type:'sql'}]},
+      {name:'develop-1.3.8', lastCommitAt:'2026-09-23', author:'dev', subject:'feat(task): 公共任务框架 V2', baseline:'7f8e9d0c1b2', baselineHow:'merge-snapshot', artifacts:[{path:'sql/task_progress.sql',status:'A',type:'sql'}]},
+      {name:'develop-1.4.1', lastCommitAt:'2026-10-09', author:'dev', subject:'chore: 版本号', baseline:'9e7f24f8369', baselineHow:'merge-snapshot', artifacts:[]},
+      {name:'develop-1.3.0', lastCommitAt:'2026-07-28', author:'dev', subject:'—', baseline:'', baselineHow:'merge-base', artifacts:[]}
+    ]},
+    {name:'demo-gateway', path:'~/Projects/demo-gateway',
+     isRepo:true, main:'origin/master', current:'master', branches:[
+      {name:'dev-export-api', lastCommitAt:'2026-10-08', author:'dev', subject:'feat: 导出结果按申请单聚合', baseline:'3c1ab09f2', baselineHow:'merge-snapshot', artifacts:[]}
+    ]}
+  ]
+};
+const Git = MAC ? {
+  live: true, mode: 'mac',
+  /* 动作类：返回 Promise */
+  inspectRepo: p => MAC.call('inspectRepo', { path: p }),
+  pickRepoDir: () => MAC.call('pickRepoDir', {}),
+  newRepo: o => MAC.call('newRepo', o),
+  listRepos: root => MAC.call('listRepos', { root: root }),
+  scanAll: (root, repos) => MAC.call('scanAll', { root: root, repos: repos || [] }),
+  scanRepo: p => MAC.call('scanRepo', { repo: p }),
+  scanBranch: (p, b) => MAC.call('scanBranch', { repo: p, branch: b }),
+  fetch: p => MAC.call('gitFetch', { repo: p }),
+  fetchAll: paths => MAC.call('gitFetchAll', { repos: paths || [] }),
+  checkout: (p, b, pull) => MAC.call('gitCheckout', { repo: p, branch: b, pull: pull !== false }),
+  currentBranch: p => MAC.call('currentBranch', { repo: p }),
+  readFile: (p, rel, ref) => MAC.call('readRepoFile', { repo: p, rel: rel, ref: ref }),
+  checkUpdate: () => MAC.call('checkUpdate', {}),
+  /* 打开类：不等结果 */
+  openPath: p => { MAC.post('openPath', { path: p }); },
+  openURL: u => { MAC.post('openURL', { url: u }); },
+  openDataDir: () => { MAC.post('openDataDir', {}); }
+} : UT ? {
+  live: true,
+  inspectRepo: p => UT.inspectRepo(p),
+  pickRepoDir: () => UT.pickRepoDir(),
+  newRepo: o => UT.newRepo(o),
+  listRepos: root => UT.listRepos(root),
+  scanAll: (root, repos) => UT.scanAll(root, repos),
+  scanRepo: p => UT.scanRepo(p),
+  scanBranch: (p, b) => UT.scanBranch(p, b),
+  fetch: p => UT.gitFetch(p),
+  fetchAll: paths => UT.gitFetchAll(paths),
+  checkout: (p, b, pull) => UT.gitCheckout(p, b, pull),
+  currentBranch: p => UT.currentBranch(p),
+  readFile: (p, rel, ref) => UT.readRepoFile(p, rel, ref),
+  checkUpdate: () => (UT.checkUpdate ? UT.checkUpdate()
+    : { ok:false, current: APP_VERSION, err:'uTools 形态暂不支持检查更新' }),
+  openPath: p => UT.openPath(p),
+  openURL: u => { if (UT.openURL) UT.openURL(u); else toast('请手动打开 ' + u); },
+  openDataDir: () => UT.openDataDir()
+} : {
+  live: false,
+  inspectRepo: p => MockRepo.detected.find(r => r.path === p) || {path:p, name:splitPath(p).base, isRepo:false, main:'', current:'', branchCount:0},
+  pickRepoDir: () => { toast('浏览器模式：模拟选中 demo-service'); return MockRepo.detected[0]; },
+  newRepo: o => ({ ok:true, created:true, path:(o.parent||'') + '/' + (o.name||''), name:o.name, isRepo:true,
+    main:o.main || 'master', current:o.main || 'master', branchCount:0 }),
+  listRepos: () => MockRepo.detected.map(r => ({name:r.name, path:r.path})),
+  scanAll: root => MockRepo.scan,
+  scanRepo: p => MockRepo.scan.find(r => r.path === p) || {name:splitPath(p).base, path:p, isRepo:true, main:'master', current:'master', branches:[]},
+  scanBranch: (p, b) => {
+    for (const r of MockRepo.scan) { const x = r.branches.find(y => y.name === b); if (x) return x; }
+    return null;
+  },
+  fetch: p => ({ ok:true, err:'', out:'', remoteCount: (S.repos.find(r=>r.path===p)||{}).remoteCount || 0, current:'' }),
+  fetchAll: paths => (paths||[]).map(p => ({path:p, name:splitPath(p).base, ok:true, remoteCount:0})),
+  checkout: (p, b) => ({ ok:true, step:'done', current:b, pull:{ok:true, skipped:true} }),
+  currentBranch: () => '',
+  readFile: () => '',
+  /* 浏览器预览：假一个「有新版」的结果，方便看界面；Mac / uTools 都走真实检查 */
+  checkUpdate: () => ({ ok:true, current: APP_VERSION || '0.3.0', latest: '0.4.0',
+                        hasUpdate: true, url: GH_RELEASES, err:'' }),
+  openPath: p => toast('浏览器模式：本应打开 ' + p),
+  openURL: u => { window.open(u, '_blank'); },
+  openDataDir: () => toast('浏览器模式：数据存 localStorage')
+};
+
+/* ========================= 6. 外壳 ========================= */
+const ICONS = {
+  dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  repos:'<path d="M3 7.5 12 3l9 4.5-9 4.5z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/>',
+  branches:'<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="8" r="2.6"/><path d="M6 8.6v6.8"/><path d="M18 10.6v1.4a3 3 0 0 1-3 3H9"/>',
+  artifacts:'<path d="M21 8.5v7a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 15.5v-7a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8.5z"/><path d="M3.4 7.4 12 12.3l8.6-4.9"/><path d="M12 22.3V12.3"/>',
+  release:'<path d="M9 5.5h10"/><path d="M9 12h10"/><path d="M9 18.5h10"/><path d="m3.6 5.4 1 1 2-2.1"/><path d="m3.6 11.9 1 1 2-2.1"/><path d="m3.6 18.4 1 1 2-2.1"/>',
+  types:'<path d="M20.6 13.4 12 22l-9-9V4h9z"/><circle cx="7.5" cy="7.5" r="1.4"/>',
+  settings:'<path d="M4 6.5h16"/><path d="M4 12h16"/><path d="M4 17.5h16"/><circle cx="9" cy="6.5" r="2.1"/><circle cx="15" cy="12" r="2.1"/><circle cx="7" cy="17.5" r="2.1"/>'
+};
+const NAV = [
+  {sect:'总览', k:'dashboard', t:'总览',       c:'#2563eb', bg:'#e8f0fe'},
+  {sect:'管理', k:'repos',     t:'仓库管理',   c:'#0284c7', bg:'#e0f2fe'},
+  {sect:'管理', k:'branches',  t:'分支台账',   c:'#7c3aed', bg:'#f2ecfe'},
+  {sect:'管理', k:'artifacts', t:'上线物料',   c:'#ea580c', bg:'#fdeee1'},
+  {sect:'管理', k:'release',   t:'上线执行单', c:'#059669', bg:'#e3f7ee'},
+  {sect:'配置', k:'types',     t:'物料类型',   c:'#db2777', bg:'#fdeaf3'},
+  {sect:'配置', k:'settings',  t:'数据与设置', c:'#475569', bg:'#eef1f5'}
+];
+const TITLES = {dashboard:'总览', repos:'仓库管理', branches:'分支台账', artifacts:'上线物料',
+  release:'上线执行单', types:'物料类型', settings:'数据与设置', detail:'分支详情'};
+let navLast = null;
+
+function renderNav(){
+  const sc = scopedBranches();
+  const cnt = {
+    dashboard:'', repos:S.repos.length, branches:sc.length,
+    artifacts:sc.reduce((n,b)=>n+b.artifacts.length,0),
+    release:sc.filter(b=>b.status==='ready').length,
+    types:S.typeDefs.length, settings:''
+  };
+  const cur = S.ui.view === 'detail' ? 'branches' : S.ui.view;
+  let html = '', lastSect = '';
+  NAV.forEach(v => {
+    if (v.sect !== lastSect){ html += `<div class="nav-sect">${v.sect}</div>`; lastSect = v.sect; }
+    html += `<button data-act="nav" data-k="${v.k}" class="${cur===v.k?'on':''}" style="--c:${v.c}">` +
+      `<span class="ic"><svg viewBox="0 0 24 24">${ICONS[v.k]||''}</svg></span><span>${v.t}</span>` +
+      (cnt[v.k] !== '' ? `<span class="cnt">${cnt[v.k]}</span>` : '') + `</button>`;
+  });
+  document.getElementById('navList').innerHTML = html;
+  moveSlide(navLast === null, cur);
+  navLast = S.ui.view;
+}
+function moveSlide(noAnim, cur){
+  const list = document.getElementById('navList'), slide = document.getElementById('navSlide');
+  if (!list || !slide) return;
+  const btn = list.querySelector('button.on');
+  const v = NAV.find(x => x.k === cur);
+  if (!btn || !v){ slide.style.opacity = 0; return; }
+  if (noAnim) slide.classList.add('no-anim');
+  slide.style.height = btn.offsetHeight + 'px';
+  slide.style.transform = 'translateY(' + btn.offsetTop + 'px)';
+  slide.style.background = v.bg;
+  slide.style.boxShadow = 'inset 3px 0 0 ' + v.c + ', 0 1px 2px rgba(16,24,40,.05)';
+  slide.style.opacity = 1;
+  if (noAnim) requestAnimationFrame(() => slide.classList.remove('no-anim'));
+}
+function renderRepoFilter(){
+  const sel = document.getElementById('repoFilter');
+  if (!sel) return;
+  const cur = S.ui.repoFilter;
+  sel.innerHTML = `<option value="">全部仓库（${S.branches.length} 条分支）</option>` +
+    S.repos.map(r => {
+      const n = S.branches.filter(b => b.repoId === r.id).length;
+      return `<option value="${r.id}" ${cur===r.id?'selected':''}>${esc(r.name)}（${n}）</option>`;
+    }).join('');
+  document.getElementById('repoPickSub').textContent = cur
+    ? '当前只显示该仓库的内容'
+    : (S.repos.length ? '全部 ' + S.repos.length + ' 个仓库' : '还没有仓库');
+}
+function renderDataBar(){
+  const el = document.getElementById('dataBar'); if (!el) return;
+  /* 数据条只在「数据与设置」页出现 —— 其余页面不必一直提醒存储方式。
+     不在设置页时整个清空（而不是藏起来），这样自检能断言「非设置页确实没有这条」。 */
+  if (S.ui.view !== 'settings'){ el.innerHTML = ''; return; }
+  const icon = '<svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>';
+  el.innerHTML = `<div class="dbar">${icon}
+    <span>数据存储：<b>${STORE_LABEL}</b></span>
+    <span class="spacer"></span>
+    <span class="mini">${S.repos.length} 仓库 · ${S.branches.length} 分支</span>
+    ${(MAC || UT) ? '<button class="btn sm" data-act="open-dir">打开目录</button>' : ''}
+  </div>`;
+}
+const TOP_ACTIONS = {
+  dashboard(){ return S.repos.length || S.branches.length ? '' :
+    `<button class="btn sm" data-act="load-demo">载入示例数据</button>`; },
+  repos(){ return `<button class="btn sm" data-act="pick-local-repo">从本机选择仓库</button>
+    <button class="btn sm" data-act="new-repo">+ 新建仓库</button>
+    <button class="btn sm pri" data-act="scan-root">扫描根目录</button>`; },
+  branches(){ return `<button class="btn sm ${Busy.key==='fetch:all'?'busy':''}" data-act="fetch-all">⟳ 全部拉取</button>
+    <button class="btn sm pri" data-act="new-branch">+ 新建分支</button>`; },
+  artifacts(){ return `<button class="btn sm pri" data-act="new-artifact-top">+ 登记物料</button>`; },
+  release(){ return `<button class="btn sm pri" data-act="gen-doc">生成上线文档</button>`; },
+  types(){ return `<button class="btn sm pri" data-act="new-type">+ 新增类型</button>`; },
+  settings(){ return ''; }
+};
+/* persist=false 只重绘不落库。boot 现读之后用它：刚从库里读出来的状态写回去是空转，
+   而且会盖掉这一瞬间可能到来的并发写入。 */
+function render(persist = true){
+  renderNav();
+  renderRepoFilter();
+  const v = S.ui.view;
+  document.getElementById('topTitle').textContent = TITLES[v] || '总览';
+  document.getElementById('topActions').innerHTML = (TOP_ACTIONS[v] || TOP_ACTIONS.dashboard)();
+  document.getElementById('view').innerHTML = (VIEWS[v] || VIEWS.dashboard)();
+  renderDataBar();
+  if (persist) save();
+}
+function toast(m){ const t = document.getElementById('toast'); if(!t) return;
+  t.textContent = m; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
+/* 把 git 的原始报错翻译成人话。插件里 git 的 stdin 不是终端，弹不出账号密码框，
+   所以一旦凭据失效就会报 "could not read Username ... terminal prompts disabled"。 */
+function gitErr(err){
+  const s = String(err || '').trim();
+  const one = s.split(String.fromCharCode(10))[0].slice(0, 160);
+  if (/could not read Username|terminal prompts disabled|Authentication failed|Permission denied \(publickey\)/i.test(s))
+    return '需要登录凭据（插件里弹不出输入框）。先在终端对该仓库执行一次 git fetch 完成登录，或把 remote 换成 SSH 地址';
+  if (/Could not resolve host|unable to access|Failed to connect|Connection (refused|timed out)|Operation timed out/i.test(s))
+    return '网络不通 / 代理没生效：' + one;
+  if (/not a git repository/i.test(s))
+    return '这个目录不是 git 仓库：' + one;
+  if (/Your local changes|would be overwritten|local changes to the following files/i.test(s))
+    return '工作区有未提交改动，git 拒绝切换分支（插件不会自动 stash / 丢弃你的改动）。先提交或 stash 再试';
+  if (/Not possible to fast-forward|divergent branches|need to specify how to reconcile/i.test(s))
+    return '本地与远端已分叉，pull --ff-only 拒绝自动合并（不做自动 merge / rebase）。请手动处理后再试';
+  if (/no tracking information|no upstream/i.test(s))
+    return '该分支没有上游分支，跳过 pull';
+  return one || '未知错误';
+}
+
+/* ========================= 7. 动作（真实 git） ========================= */
+/* 拉某个仓库的远端更新。
+   Mac 下 git 在 Swift 侧的后台队列上跑，这里 await 就是等它，界面不会被冻住；
+   所以不再需要 uTools 版那个 setTimeout(30)（那是为了让 spinner 先画出来再被同步 git 阻塞）。
+   返回值：{ ok, remoteCount, remote }，方便调用方（含自检）判断成败。 */
+async function doFetchRepo(repoId){
+  const r = getRepo(repoId); if (!r) return { ok:false, err:'仓库不存在' };
+  if (!r.path){ toast('这个仓库没记路径，先「扫描根目录」或重新选择一次'); return { ok:false, err:'no-path' }; }
+  Busy.key = 'fetch:' + repoId; render();
+  try {
+    const res = await Git.fetch(r.path);
+    Busy.key = null;
+    if (!res.ok){ render(); toast(r.name + ' 拉取失败：' + gitErr(res.err)); return { ok:false, err:res.err }; }
+    r.lastFetchAt = nowStr();
+    if (res.remoteCount) r.remoteCount = res.remoteCount;
+    if (res.current) r.current = res.current;
+    render();
+    toast(r.name + ' 拉取完成' + (res.remoteCount ? ('，远端 ' + res.remoteCount + ' 条分支') : ''));
+    return { ok:true, remoteCount: res.remoteCount || 0, remote: res.remoteCount || 0 };
+  } catch(e){
+    Busy.key = null; render();
+    const msg = gitErr(e && e.message);
+    toast(r.name + ' 拉取失败：' + msg);
+    return { ok:false, err: msg };
+  }
+}
+/* 全部仓库拉取 */
+async function doFetchAll(){
+  const withPath = S.repos.filter(r => r.path);
+  if (!withPath.length){ toast('还没有带路径的仓库'); return { ok:false, err:'no-path' }; }
+  if (!Git.live){
+    Busy.key = 'fetch:all'; render(); toast('浏览器模式：模拟拉取 …');
+    setTimeout(() => { Busy.key = null; S.repos.forEach(r => r.lastFetchAt = nowStr()); render(); toast('全部仓库已拉取更新（模拟）'); }, 1400);
+    return { ok:true, simulated:true };
+  }
+  Busy.key = 'fetch:all'; render();
+  try {
+    const res = await Git.fetchAll(withPath.map(r => r.path));
+    Busy.key = null;
+    let ok = 0; const fail = [];
+    (res || []).forEach(x => {
+      const r = S.repos.find(y => y.path === x.path);
+      if (r && x.ok){ r.lastFetchAt = nowStr(); if (x.remoteCount) r.remoteCount = x.remoteCount; ok++; }
+      else fail.push({ name: x.name, err: x.err });
+    });
+    render();
+    if (!fail.length){ toast('全部 ' + ok + ' 个仓库拉取完成'); return { ok:true, okCount: ok, fail: [] }; }
+    if (ok) toast(ok + ' 个成功，' + fail.length + ' 个失败：' + fail.map(f=>f.name).join('、'));
+    else toast(gitErr(fail[0].err));
+    return { ok:false, okCount: ok, fail: fail };
+  } catch(e){
+    Busy.key = null; render();
+    const msg = gitErr(e && e.message);
+    toast('拉取失败：' + msg);
+    return { ok:false, err: msg };
+  }
+}
+/* 检出某分支 + 拉取 + 重扫（会切换用户的工作区分支，所以先确认） */
+async function doCheckout(bid){
+  const b = getB(bid); if (!b) return { ok:false, err:'分支不存在' };
+  const r = getRepo(b.repoId);
+  if (!Git.live){
+    Busy.key = 'co:' + bid; render();
+    setTimeout(() => { Busy.key = null; b.lastCommitAt = todayStr(); b.lastFetchAt = nowStr(); render();
+      toast('浏览器模式：模拟 checkout ' + b.name); }, 1200);
+    return { ok:true, simulated:true };
+  }
+  if (!r || !r.path){ toast('这条分支所属仓库没有路径，先重新扫描仓库'); return { ok:false, err:'no-path' }; }
+  const cur = (await Git.currentBranch(r.path)) || '未知';
+  if (!confirm('将要切换 ' + r.name + ' 的工作区分支并拉取：\n\n'
+    + '  git checkout ' + b.name + '\n  git pull --ff-only\n\n'
+    + '当前检出：' + cur + '\n'
+    + '有未提交改动时会自动失败（不会覆盖你的改动）。继续？')) return { ok:false, cancelled:true };
+
+  Busy.key = 'co:' + bid; render();
+  try {
+    const res = await Git.checkout(r.path, b.name, true);
+    if (!res.ok){
+      Busy.key = null; render();
+      const msg = '检出失败' + (res.dirty ? '（工作区有未提交改动）' : '') + '：' + gitErr(res.err);
+      toast(msg);
+      return { ok:false, dirty: !!res.dirty, err: res.err };
+    }
+    const sc = await Git.scanBranch(r.path, b.name);
+    let added = 0;
+    if (sc){
+      b.masterBase = sc.baseline || b.masterBase;
+      b.masterBaseHow = sc.baselineHow || b.masterBaseHow;
+      b.lastCommitAt = sc.lastCommitAt || b.lastCommitAt;
+      added = ingestArtifacts(b, sc.artifacts);
+    }
+    b.lastFetchAt = nowStr();
+    r.current = res.current || b.name;
+    r.lastFetchAt = nowStr();
+    Busy.key = null; render();
+    const p = res.pull || {};
+    const pullMsg = p.skipped ? '（该分支无上游，跳过 pull）'
+      : (p.ok ? '（含 pull）' : '（pull 未完成：' + gitErr(p.err) + '）');
+    toast(b.name + ' 已检出并重扫' + pullMsg + (added ? '，新识别 ' + added + ' 条物料' : ''));
+    return { ok:true, added: added, pull: p };
+  } catch(e){
+    Busy.key = null; render();
+    const msg = gitErr(e && e.message);
+    toast('检出失败：' + msg);
+    return { ok:false, err: msg };
+  }
+}
+/* 把扫描出来的文件并进分支的物料表（只记路径，内容在生成文档时实时读） */
+function ingestArtifacts(br, arts){
+  let n = 0;
+  (arts || []).forEach(a => {
+    const mod = moduleOfPath(a.path);
+    if (mod && br.modules.indexOf(mod) < 0) br.modules.push(mod);
+    if (br.artifacts.some(x => x.filePath === a.path)) return;
+    br.artifacts.push({
+      id: uid('a'), type: a.type, name: a.path.split('/').pop(),
+      note: a.path + (a.status === 'A' ? '（新增文件）' : a.status === 'M' ? '（修改）' : '（删除）'),
+      content: '', filePath: a.path, executed: false
+    });
+    n++;
+  });
+  return n;
+}
+/* 从改动路径推断所属模块：顶层目录本身是聚合模块（*-biz / *-api）时，取它下面那一级 */
+function moduleOfPath(p){
+  const seg = String(p || '').split('/');
+  if (seg.length < 2) return '';
+  const top = seg[0];
+  if (/^(docs|design|sql|data|scripts|\.github)$/.test(top)) return '';
+  if (/^[a-z][a-z0-9-]*-(biz|api)$/.test(top)) return seg[1] || '';
+  if (top === 'ops') return seg[2] || seg[1] || '';
+  return top;
+}
+
+/* ========================= 8. 视图 ========================= */
+const VIEWS = {};
+
+function riskList(){
+  const out = [];
+  scopedBranches().forEach(b => {
+    if (b.status === 'ready' && b.artifacts.length === 0)
+      out.push({lv:'warn', b, text:`「${esc(b.title||b.name)}」状态是<b>待上线</b>，但没有登记任何上线物料 —— 上线前会漏东西。`});
+    (b.dependsOn || []).forEach(d => {
+      const dep = getB(d); if (!dep || dep.status === 'released') return;
+      out.push({lv:'danger', b, text:`「${esc(b.name)}」依赖「${esc(dep.name)}」提供的能力，后者状态是<b>${(STATUS[dep.status]||{}).t}</b> —— 单发这条会失败，必须合并成一个构建或按序发布。`});
+    });
+    const d = daysFrom(b.lastCommitAt);
+    if (b.status === 'ready' && d !== null && d > 60 && !b.artifacts.length)
+      out.push({lv:'warn', b, text:`「${esc(b.name)}」已 <b>${d} 天</b>无提交、仍挂在<b>待上线</b>且没登记物料 —— 建议确认是否已废弃。`});
+    if (b.status === 'ready' && b.env === 'PROD' && !b.masterBase)
+      out.push({lv:'info', b, text:`「${esc(b.name)}」没有记录 master 基线，算物料时容易把 master 带入的改动算进来。`});
+  });
+  return out;
+}
+
+VIEWS.dashboard = function(){
+  if (!S.repos.length && !S.branches.length){
+    return `<div class="onboard">
+      <h3>还没有台账内容</h3>
+      <p>这是一个空台账。<b>不会自动塞示例数据</b> —— 你录进去的才算数。</p>
+      <div class="steps">
+        <div class="step"><div class="no">1</div><div class="h">添加仓库</div>
+          <div class="d">从本机选择已有 git 仓库，或新建一个并 git init</div></div>
+        <div class="step"><div class="no">2</div><div class="h">扫描分支</div>
+          <div class="d">自动识别 master 基线，算出这条分支真正带出去的改动</div></div>
+        <div class="step"><div class="no">3</div><div class="h">登记物料</div>
+          <div class="d">SQL / Nacos / 流程定义 / 定时任务，类型可自己维护</div></div>
+        <div class="step"><div class="no">4</div><div class="h">生成上线单</div>
+          <div class="d">按四章骨架 + [ ] 勾选框输出 Markdown</div></div>
+      </div>
+      <div class="flexr" style="justify-content:center;gap:8px">
+        <button class="btn pri" data-act="pick-local-repo">从本机选择仓库</button>
+        <button class="btn" data-act="new-repo">新建仓库</button>
+        <button class="btn" data-act="load-demo">载入示例数据看看效果</button>
+      </div>
+    </div>`;
+  }
+  const sc = scopedBranches(), arts = scopedArtifacts(), risks = riskList();
+  const pend = sc.filter(b => b.status === 'ready')
+    .sort((a,b) => String(b.lastCommitAt||'').localeCompare(String(a.lastCommitAt||'')));
+  return `
+  <div class="grid g4">
+    <div class="stat" style="border-left-color:#2563eb"><div class="k">仓库 / 分支</div>
+      <div class="v">${S.repos.length} <span style="font-size:15px;color:var(--mut2)">/ ${S.branches.length}</span></div>
+      <div class="s">${S.ui.repoFilter ? '当前筛选：' + esc(repoName(S.ui.repoFilter)) : '全部仓库'}</div></div>
+    <div class="stat" style="border-left-color:#b45309"><div class="k">待上线分支</div>
+      <div class="v">${pend.length}</div>
+      <div class="s">${pend.length ? pend.reduce((n,b)=>n+b.artifacts.length,0) + ' 条物料待执行' : '没有待上线的分支'}</div></div>
+    <div class="stat" style="border-left-color:#ea580c"><div class="k">上线物料</div>
+      <div class="v">${arts.length}</div>
+      <div class="s">已执行 ${arts.filter(x=>x.a.executed).length} · 未执行 ${arts.filter(x=>!x.a.executed).length}</div></div>
+    <div class="stat" style="border-left-color:${risks.filter(r=>r.lv==='danger').length?'#dc2626':'#15803d'}">
+      <div class="k">风险提示</div><div class="v">${risks.length}</div>
+      <div class="s">${risks.filter(r=>r.lv==='danger').length} 条阻断 · ${risks.filter(r=>r.lv==='warn').length} 条警告</div></div>
+  </div>
+  ${risks.length ? `<h2 class="sec">需要先处理</h2>
+    ${risks.slice(0,6).map(r => `<div class="risk ${r.lv}">
+      <span class="ic" style="background:${r.lv==='danger'?'#dc2626':r.lv==='warn'?'#f59e0b':'#2563eb'}"></span>
+      <span class="tx">${r.text} <a data-act="open" data-id="${r.b.id}">看这条分支 →</a></span></div>`).join('')}` : ''}
+  <h2 class="sec">按仓库看</h2>
+  ${S.repos.length ? `<div class="grid g3">${S.repos.map(r => {
+    const bs = S.branches.filter(b => b.repoId === r.id);
+    const na = bs.reduce((n,b)=>n+b.artifacts.length,0);
+    const cnt = s => bs.filter(b => b.status === s).length;
+    const on = S.ui.repoFilter === r.id;
+    return `<div class="card pickcard ${on?'on':''}" data-act="pick-repo" data-toggle="1" data-id="${r.id}" title="${on?'再点一次取消筛选':'只看这个仓库'}">
+      <div class="flexr"><b>${esc(r.name)}</b><span class="tag">${esc(r.kind)}</span>
+        <span class="spacer"></span>
+        ${on ? '<span class="chip" style="color:#0284c7;background:#e0f2fe">✓ 已选中</span>' : ''}</div>
+      <div class="mini" style="margin-top:6px">${bs.length} 条分支 · ${na} 条物料</div>
+      <div class="mini" style="margin-top:2px">${cnt('ready')} 条待上线 · ${cnt('released')} 条已上线 · ${cnt('abandoned')} 条已废弃</div>
+      <div class="mini" style="margin-top:2px">${r.lastFetchAt ? '上次拉取 ' + esc(r.lastFetchAt) : (r.path ? '还没拉取过' : '未接路径')}</div>
+    </div>`;
+  }).join('')}</div>` : '<div class="emp">还没有仓库</div>'}
+  <h2 class="sec">待上线队列</h2>
+  ${pend.length ? `<div class="card" style="padding:0;overflow:hidden"><table>
+    <thead><tr><th>分支</th><th>仓库</th><th>功能</th><th>状态</th><th style="width:180px">物料进度</th><th>目标</th><th></th></tr></thead>
+    <tbody>${pend.map(b => {
+      const done = b.artifacts.filter(a=>a.executed).length, tot = b.artifacts.length;
+      return `<tr class="clickable" data-act="open" data-id="${b.id}">
+        <td class="mono">${esc(b.name)}</td><td class="mini">${esc(repoName(b.repoId))}</td>
+        <td>${esc(b.title)}</td><td>${statusChip(b.status)}</td>
+        <td><div class="flexr" style="gap:7px"><div class="bar" style="flex:1"><i style="width:${tot?done/tot*100:0}%"></i></div>
+          <span class="mini">${done}/${tot}</span></div></td>
+        <td><span class="tag">${esc(b.env)}</span></td>
+        <td style="text-align:right"><button class="btn sm ${Busy.key==='co:'+b.id?'busy':''}"
+          data-act="co-branch" data-id="${b.id}">⟳ 拉取</button></td></tr>`;
+    }).join('')}</tbody></table></div>` : '<div class="emp">没有待上线的分支</div>'}`;
+};
+
+VIEWS.repos = function(){
+  return `
+  <div class="notebox blue"><b>仓库从哪来：</b>「从本机选择」= 挑一个已有的 git 仓库目录；「新建」= 建目录并 git init；
+    「扫描根目录」= 扫一个目录下所有含 <code class="mono">.git</code> 的一级子目录。三个入口都走同一张仓库表。</div>
+  ${!Git.live ? '<div class="notebox"><b>当前不是 uTools 环境</b>（没有 preload），仓库检测 / 拉取 / 检出都是模拟的，仅供预览界面。</div>' : ''}
+  ${S.repos.length ? S.repos.map(r => {
+    const bs = S.branches.filter(b => b.repoId === r.id);
+    const busy = Busy.key === 'fetch:' + r.id;
+    return `<div class="repocard">
+      <div style="flex:1;min-width:0">
+        <div class="flexr wrap" style="gap:7px">
+          <span class="nm">${esc(r.name)}</span><span class="tag">${esc(r.kind)}</span>
+          ${S.ui.repoFilter === r.id ? '<span class="chip" style="background:#e0f2fe;color:#0284c7">当前筛选</span>' : ''}
+          ${r.path ? '' : '<span class="chip" style="background:#fee2e2;color:#dc2626">未接路径</span>'}
+        </div>
+        <div class="pth">${esc(r.path || '（没有记录本地路径）')}</div>
+        <div class="meta">
+          <span class="tag">主分支 ${esc(r.main || '未识别')}</span>
+          <span class="tag">当前 ${esc(r.current || '未识别')}</span>
+          <span class="tag">${bs.length} 条分支在台账</span>
+          ${r.remoteCount ? `<span class="tag">远端 ${r.remoteCount} 条</span>` : ''}
+          <span class="mini">${r.lastFetchAt ? '上次拉取 ' + esc(r.lastFetchAt) : '从未拉取'}</span>
+        </div>
+      </div>
+      <div class="acts">
+        <button class="btn sm ${busy?'busy':''}" data-act="fetch-repo" data-id="${r.id}" ${r.path?'':'disabled'}>⟳ 拉取更新</button>
+        <button class="btn sm" data-act="rescan-repo" data-id="${r.id}" ${r.path?'':'disabled'}>重新扫描分支</button>
+        <button class="btn sm" data-act="edit-repo" data-id="${r.id}">编辑</button>
+        <button class="btn sm" data-act="pick-repo" data-id="${r.id}">只看这个仓库</button>
+        <button class="btn sm" data-act="open-repo" data-id="${r.id}" ${r.path?'':'disabled'}>打开目录</button>
+        <button class="btn sm link dgr" data-act="del-repo" data-id="${r.id}">移除</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="card"><div class="emp">还没有仓库。<br><br>
+      <button class="btn pri" data-act="pick-local-repo">从本机选择仓库</button>
+      <button class="btn" data-act="new-repo" style="margin-left:6px">新建仓库</button>
+      <button class="btn" data-act="scan-root" style="margin-left:6px">扫描根目录</button>
+    </div></div>`}
+  <h2 class="sec">扫描根目录</h2>
+  <div class="card">
+    <p class="mini" style="margin:0 0 9px">扫描时会找它下面所有含 <code class="mono">.git</code> 的一级子目录。</p>
+    <div class="flexr wrap">
+      <input class="inp mono" id="cfgRoot" style="flex:1;min-width:320px" value="${esc(rootPath(CFG.root))}">
+      <button class="btn" data-act="save-root">保存</button>
+      <button class="btn" data-act="pick-root">选择目录</button>
+      <button class="btn pri" data-act="scan-root">立即扫描</button>
+    </div>
+    ${(CFG.repos||[]).length ? `<p class="mini" style="margin:10px 0 0">上次扫到 ${CFG.repos.length} 个仓库：
+      ${CFG.repos.map(p=>`<span class="tag mono">${esc(splitPath(p).base)}</span>`).join(' ')}</p>` : ''}
+  </div>`;
+};
+
+function statusChip(s){ const o = STATUS[s] || STATUS.ready;
+  return `<span class="chip" style="color:${o.c};background:${o.b}">${o.t}</span>`; }
+function typeChip(k){ const o = getType(k);
+  return `<span class="chip" style="color:${o.c};background:${o.c}14">${esc(o.t)}</span>`; }
+
+/* 分支台账里被勾中的分支 id（跨 render 保留；切页签 / 切仓库筛选时清空） */
+const SelBranches = new Set();
+/* 「当前页签 + 当前仓库 + 当前搜索」筛出来的分支 id —— 表格、全选、批量删除都用这一份口径 */
+function filteredBranches(){
+  const q = (S.ui.q || '').toLowerCase();
+  let list = scopedBranches().filter(b => b.status === S.ui.fStatus);
+  if (q) list = list.filter(b => (b.name + ' ' + b.title + ' ' + (b.desc||'')).toLowerCase().indexOf(q) >= 0);
+  list.sort((a,b) => String(b.lastCommitAt||'').localeCompare(String(a.lastCommitAt||'')));
+  return list;
+}
+function visibleSelCount(){ return filteredBranches().filter(b => SelBranches.has(b.id)).length; }
+/* 纯删除（不弹确认）：清分支 + 顺带清掉别处的悬空引用，供确认框和自检共用 */
+function removeBranches(ids){
+  const del = new Set((ids || []).filter(id => getB(id)));
+  if (!del.size) return 0;
+  S.branches = S.branches.filter(b => !del.has(b.id));
+  S.branches.forEach(b => { if (b.dependsOn && b.dependsOn.length)
+    b.dependsOn = b.dependsOn.filter(id => !del.has(id)); });
+  if (S.ui.plan && Array.isArray(S.ui.plan.sel))
+    S.ui.plan.sel = S.ui.plan.sel.filter(id => !del.has(id));
+  del.forEach(id => { SelBranches.delete(id);
+    if (S.ui.detail === id){ S.ui.detail = null; if (S.ui.view === 'detail') S.ui.view = 'branches'; } });
+  return del.size;
+}
+/* ---- 状态切换的三态映射（开关与批量按钮都从这里取，不允许别处再手写一套）----
+   待上线 → 已上线（上线）
+   已上线 → 待上线（撤回）
+   已废弃 → 待上线（恢复）
+   ★ 2026-10-14 用户拍板：「恢复」指的是**恢复为待上线**，不是直接上线。
+   旧实现是 `s === 'released' ? 'ready' : 'released'`，把「已废弃」也送到了「已上线」，
+   还会顺手盖上一个今天的上线日 —— 和旧按钮文案「↺ 恢复」写的意图正好相反（说的是 A、做的是 B）。
+
+   标为已上线时把「上线日」记成今天；撤回 / 恢复时清掉，免得留下对不上的日期。 */
+function statusToggleTo(s){
+  if (s === 'released')  return 'ready';     // 撤回：已上线 → 待上线
+  if (s === 'abandoned') return 'ready';     // 恢复：已废弃 → 待上线（不是直接上线）
+  return 'released';                         // 上线：待上线 → 已上线
+}
+/* 开关的 tooltip。★ 从 statusToggleTo() 反推目标状态，而不是手写文案 ——
+   手写的那版曾与实际行为不一致（abandoned 那条）。由目标状态生成，写不出谎话。 */
+function statusToggleTitle(s){
+  const to = statusToggleTo(s);
+  return '当前「' + ((STATUS[s] || {}).t || s) + '」→ 点一下改为「'
+       + ((STATUS[to] || {}).t || to) + '」'
+       + (to === 'released' ? '，并把今天记为上线日' : '，并清掉上线日');
+}
+/* 状态开关（列表行 / 详情页头部共用）。
+   withLabel=true 时左边带一个状态词 —— 详情页那一行全是文字按钮，
+   光一个开关看不出它说的是哪件事。列表里不用带：列头是「状态」、旁边就是状态 chip。 */
+function switchBtn(b, withLabel){
+  const on = b.status === 'released';
+  return '<span class="swbox">'
+    + (withLabel ? '<span class="mini">' + (STATUS[b.status] || STATUS.ready).t + '</span>' : '')
+    + '<button class="sw" type="button" role="switch"'
+    + ' aria-checked="' + (on ? 'true' : 'false') + '" data-on="' + (on ? 1 : 0) + '"'
+    + ' data-st="' + esc(b.status) + '" data-act="st-toggle" data-id="' + b.id + '"'
+    + ' title="' + esc(statusToggleTitle(b.status)) + '">'
+    + '<span class="tr"></span><span class="kn"></span></button></span>';
+}
+function setBranchesStatus(ids, to){
+  if (!STATUS[to]) return 0;
+  const bs = (ids || []).map(getB).filter(Boolean).filter(b => b.status !== to);
+  if (!bs.length) return 0;
+  const today = todayStr();
+  bs.forEach(b => { b.status = to; b.releasedAt = (to === 'released') ? today : ''; });
+  SelBranches.clear();          // 切换后可能从当前页签消失，清掉勾选免得留下看不见的选中
+  render();
+  toast('已把 ' + bs.length + ' 条分支标为「' + STATUS[to].t + '」'
+        + (to === 'released' ? '（上线日 ' + today + '）' : ''));
+  return bs.length;
+}
+/* 果冻：给「被拨的那一颗」临时挂一次关键帧。
+   remove → 强制 reflow → add，是为了让**连续点同一颗**也能重播
+   （class 字符串没变的话，浏览器不会重新开始动画）。
+   播完就摘掉 class，别让 animation 的 fill 一直压着 :active 的位移修正。 */
+function jellySw(btn, dir){
+  if (!btn) return;
+  const ALL = ['jelly-on', 'jelly-off', 'jelly-pulse'];
+  btn.classList.remove.apply(btn.classList, ALL);
+  void btn.offsetWidth;                                        // 强制 reflow，动画可重播
+  btn.classList.add('jelly-' + dir);
+  const done = () => btn.classList.remove.apply(btn.classList, ALL);
+  btn.addEventListener('animationend', done, { once: true });
+  setTimeout(done, 900);                                       // 兜底：元素中途被换掉时 animationend 会丢
+}
+
+/* 这一条分支在当前「页签 + 仓库 + 搜索」下还看得见吗 —— 与 filteredBranches() 同口径。
+   用来判断拨完开关之后，这一行会不会从列表里消失。 */
+function rowStaysVisible(b){
+  if (S.ui.view !== 'branches') return true;
+  if (b.status !== S.ui.fStatus) return false;
+  if (S.ui.repoFilter && b.repoId !== S.ui.repoFilter) return false;
+  const q = (S.ui.q || '').toLowerCase();
+  return !q || (b.name + ' ' + b.title + ' ' + (b.desc || '')).toLowerCase().indexOf(q) >= 0;
+}
+
+/* 单条开关：**先把动画放完，最后才重绘**。
+   ★ 关键在「不立刻 render()」。render() 是整块重建 #view —— 在「待上线」页签里拨成
+   「已上线」的那一瞬间，这一行就不符合筛选、被当场抹掉：用户看到的就是
+   「点一下，分支直接消失」，开关连动一下的机会都没有（2026-10-14 用户报的）。
+   现在的顺序：改数据 → 就地翻这一颗开关（果冻）→ 同一行的状态词跟上 →
+   行要走了就先淡出 → 720ms 之后才真正 render()。 */
+const TOGGLE_SETTLE = 720;                                     // 果冻 .58s + 淡出余量
+let _toggleTimer = null;
+function toggleBranchStatus(id, btn){
+  const b = getB(id); if (!b) return 0;
+  const to = statusToggleTo(b.status);
+  if (!STATUS[to]) return 0;
+  const fromOn = b.status === 'released', toOn = to === 'released';
+
+  b.status = to;
+  b.releasedAt = toOn ? todayStr() : '';
+  save();
+
+  // ① 就地翻这一颗开关。不重建元素，CSS 过渡 / 关键帧才播得出来。
+  if (btn){
+    btn.dataset.on = toOn ? '1' : '0';
+    btn.dataset.st = to;
+    btn.setAttribute('aria-checked', toOn ? 'true' : 'false');
+    btn.setAttribute('title', statusToggleTitle(to));
+    const lbl = btn.parentNode && btn.parentNode.querySelector('.mini');
+    if (lbl) lbl.textContent = (STATUS[to] || STATUS.ready).t;  // 详情页头部那个状态词
+    // 关→开 / 开→关 有位移；已废弃→待上线 位置不动，只能原地弹一下，否则看不出反应
+    jellySw(btn, fromOn !== toOn ? (toOn ? 'on' : 'off') : 'pulse');
+  }
+  // ② 同一行的状态 chip 立刻跟上 —— 否则这 720ms 里开关和 chip 各说各话
+  const chip = document.querySelector('[data-stc="' + id + '"]');
+  if (chip) chip.innerHTML = statusChip(to);
+
+  // ③ 这一行还留得住吗？留不住就先淡出，给一个「它要走了」的过程
+  const leaving = !rowStaysVisible(b);
+  if (leaving){
+    const tr = btn && btn.closest('tr');
+    if (tr) tr.classList.add('row-out');
+    SelBranches.clear();                                       // 它要走了，别留下看不见的勾选
+  }
+
+  // ④ 重绘放到动画之后。连拨多颗只会排最后一次（前面被 clear 掉）——
+  //    数据都已落库，最后一次 render() 会把全部结果一起反映出来。
+  clearTimeout(_toggleTimer);
+  _toggleTimer = setTimeout(() => { _toggleTimer = null; render(); }, TOGGLE_SETTLE);
+
+  toast('已改为「' + (STATUS[to] || STATUS.ready).t + '」'
+        + (leaving ? '，已移出当前列表' : '')
+        + (toOn ? '（上线日 ' + b.releasedAt + '）' : ''));
+  return 1;
+}
+
+function deleteBranches(ids){
+  const bs = (ids || []).map(getB).filter(Boolean);
+  if (!bs.length) return;
+  const art = bs.reduce((n,b) => n + b.artifacts.length, 0);
+  const head = bs.slice(0,8).map(b => '  · ' + b.name).join('\n');
+  const more = bs.length > 8 ? '\n  … 还有 ' + (bs.length - 8) + ' 条' : '';
+  if (!confirm('从台账删除 ' + bs.length + ' 条分支？\n\n' + head + more
+    + '\n\n' + (art ? '会一并删掉这 ' + art + ' 条已登记物料。\n' : '')
+    + '\n只从台账里移除，不动磁盘上的 git 仓库，也不会删远端分支。')) return;
+  const n = removeBranches(bs.map(b => b.id));
+  render();
+  toast('已删除 ' + n + ' 条分支');
+}
+
+VIEWS.branches = function(){
+  const list = filteredBranches();
+  const tabN = {}; STATUS_ORDER.forEach(k => tabN[k] = 0);
+  scopedBranches().forEach(b => { if (tabN[b.status] !== undefined) tabN[b.status]++; });
+  const nSel = visibleSelCount();
+  const allSel = list.length > 0 && nSel === list.length;
+  const repoOpts = S.repos.map(r =>
+    `<option value="${r.id}" ${S.ui.repoFilter===r.id?'selected':''}>${esc(r.name)}（${S.branches.filter(b=>b.repoId===r.id).length}）</option>`).join('');
+  return `
+  <div class="tabs">
+    ${STATUS_ORDER.map(k => {
+      const o = STATUS[k];
+      return `<button class="tab ${S.ui.fStatus===k?'on':''}" data-act="tab-status" data-k="${k}"
+        style="--c:${o.c};--cb:${o.b}">${esc(o.t)}<span class="n">${tabN[k]}</span></button>`;
+    }).join('')}
+  </div>
+  <div class="card" style="padding:11px 14px">
+    <div class="flexr wrap" style="gap:8px">
+      <input class="inp" id="q" style="flex:1;min-width:200px" placeholder="搜分支名 / 功能说明…" value="${esc(S.ui.q)}">
+      <select id="fRepo" title="按仓库筛选"><option value="">全部仓库（${S.branches.length}）</option>${repoOpts}</select>
+      <span class="spacer"></span>
+      ${nSel ? `<button class="btn sm ok" data-act="st-sel-ready">✓ 选中标为已上线 ${nSel} 条</button>
+        <button class="btn sm undo" data-act="st-sel-ready-no">↺ 选中标为待上线</button>
+        <button class="btn sm dgr" data-act="del-branch-sel">删除选中 ${nSel} 条</button>` : ''}
+      <span class="mini">共 ${list.length} 条</span>
+    </div>
+  </div>
+  ${list.length ? `<div class="card" style="padding:0;overflow-x:auto;margin-top:13px"><table>
+    <thead><tr><th class="ckcol"><input type="checkbox" class="tblck" data-act="sel-all-branch"
+        title="全选当前列表" ${allSel?'checked':''}></th>
+      <th>分支</th><th>仓库</th><th>功能</th><th>状态</th><th>master 基线</th>
+      <th>物料</th><th>最后提交</th><th></th></tr></thead>
+    <tbody>${list.map(b => {
+      const done = b.artifacts.filter(a=>a.executed).length, tot = b.artifacts.length;
+      const busy = Busy.key === 'co:' + b.id;
+      return `<tr>
+        <td class="ckcol"><input type="checkbox" class="tblck" data-act="sel-branch" data-id="${b.id}" ${SelBranches.has(b.id)?'checked':''}></td>
+        <td class="mono"><a data-act="open" data-id="${b.id}">${esc(b.name)}</a></td>
+        <td class="mini">${esc(repoName(b.repoId))}</td>
+        <td>${esc(b.title) || '<span class="mini">（待补）</span>'}</td>
+        <td data-stc="${b.id}">${statusChip(b.status)}</td>
+        <td class="mono mini">${esc(b.masterBase || '—')}${b.masterBaseHow==='merge-base'?' <span class="mini">未合过 master</span>':''}</td>
+        <td><span class="mini">${done}/${tot}</span></td>
+        <td class="mini">${esc(b.lastCommitAt || '—')}</td>
+        <td style="text-align:right;white-space:nowrap">
+          ${switchBtn(b)}
+          <button class="btn sm ${busy?'busy':''}" data-act="co-branch" data-id="${b.id}" title="git checkout 该分支并 pull，然后重扫">⟳ 拉取</button>
+          <button class="btn sm" data-act="open" data-id="${b.id}">详情</button>
+          <button class="btn sm link dgr" data-act="del-branch" data-id="${b.id}">删除</button>
+        </td></tr>`;
+    }).join('')}</tbody></table></div>` : '<div class="emp" style="margin-top:16px">这个状态 / 筛选下没有分支</div>'}`;
+};
+
+VIEWS.detail = function(){
+  const b = getB(S.ui.detail);
+  if (!b) return '<div class="emp">分支不存在</div>';
+  const r = getRepo(b.repoId);
+  const done = b.artifacts.filter(a=>a.executed).length, tot = b.artifacts.length;
+  const busy = Busy.key === 'co:' + b.id;
+  const d = daysFrom(b.lastCommitAt);
+  return `
+  <div class="flexr" style="margin-bottom:12px">
+    <button class="btn sm" data-act="nav" data-k="branches">← 返回台账</button>
+    <span class="spacer"></span>
+    ${switchBtn(b, true)}
+    <button class="btn sm ${busy?'busy':''}" data-act="co-branch" data-id="${b.id}">⟳ 检出该分支并拉取</button>
+    <button class="btn sm" data-act="edit-branch" data-id="${b.id}">编辑</button>
+    <button class="btn sm link dgr" data-act="del-branch" data-id="${b.id}">删除</button>
+  </div>
+  <div class="card lacc" style="border-left-color:${(STATUS[b.status]||STATUS.ready).c}">
+    <div class="flexr wrap" style="gap:8px">
+      <b class="mono" style="font-size:15px">${esc(b.name)}</b>
+      <span data-stc="${b.id}">${statusChip(b.status)}</span><span class="tag">${esc(b.env)}</span>
+      <span class="tag">${esc(r ? r.name : '—')}</span>
+      <span class="spacer"></span>
+      <span class="mini">${b.lastFetchAt ? '上次拉取 ' + esc(b.lastFetchAt) : '从未拉取'}</span>
+    </div>
+    <h3 style="margin:11px 0 4px;font-size:15px">${esc(b.title) || '（还没有填功能说明）'}</h3>
+    <p class="muted" style="margin:0;font-size:13px">${esc(b.desc) || '<span class="mini">—</span>'}</p>
+    <div class="grid g4" style="margin-top:14px">
+      <div><div class="mini">master 基线</div><div class="mono" style="font-size:13px">${esc(b.masterBase||'未记')}</div></div>
+      <div><div class="mini">最后提交</div><div style="font-size:13px">${esc(b.lastCommitAt||'—')}${d!==null?` <span class="mini">(${d} 天前)</span>`:''}</div></div>
+      <div><div class="mini">负责人 / 上线日</div><div style="font-size:13px">${esc(b.owner||'—')} · ${esc(b.releasedAt||'未上线')}</div></div>
+      <div><div class="mini">物料进度</div><div class="flexr" style="gap:7px">
+        <div class="bar" style="flex:1"><i style="width:${tot?done/tot*100:0}%"></i></div><span class="mini">${done}/${tot}</span></div></div>
+    </div>
+    ${(b.modules && b.modules.length) ? `<div style="margin-top:11px" class="flexr wrap">
+      <span class="mini">涉及模块：</span>${b.modules.map(m=>`<span class="tag mono">${esc(m)}</span>`).join(' ')}</div>` : ''}
+    ${b.notes ? `<div class="notebox" style="margin:12px 0 0">${esc(b.notes)}</div>` : ''}
+  </div>
+  <h2 class="sec">上线物料（${tot}）</h2>
+  <div class="flexr" style="margin-bottom:9px">
+    <button class="btn sm pri" data-act="new-artifact" data-id="${b.id}">+ 登记物料</button>
+    <span class="mini">类型在「物料类型」页可维护；从 git 扫来的物料保存的是文件路径，生成文档时实时读原文</span>
+  </div>
+  ${b.artifacts.length ? b.artifacts.map((a,i) => {
+    const ty = getType(a.type);
+    return `<div class="card artcard" data-bid="${b.id}" data-art="${a.id}" data-idx="${i}"
+        style="border-left:3px solid ${ty.c};padding:11px 14px">
+      <span class="grip" draggable="true" title="按住拖动排序">⠿</span>
+      <div class="ck ${a.executed?'done':''}">
+        <input type="checkbox" data-act="toggle-art" data-bid="${b.id}" data-id="${a.id}" ${a.executed?'checked':''}>
+        <div class="tx">
+          <div class="flexr wrap" style="gap:7px">
+            <span class="mono mini">${(ty.sec||3)}.${i+1}</span>${typeChip(a.type)}
+            <span class="nm" style="font-weight:${a.executed?400:600}">${esc(a.name)}</span>
+            ${a.filePath ? '<span class="tag mono">实时读文件</span>' : ''}
+            <span class="spacer"></span>
+            <button class="btn sm link" data-act="edit-artifact" data-bid="${b.id}" data-id="${a.id}">编辑</button>
+            <button class="btn sm link dgr" data-act="del-artifact" data-bid="${b.id}" data-id="${a.id}">删除</button>
+          </div>
+          ${a.note ? `<div class="mini" style="margin-top:3px">${esc(a.note)}</div>` : ''}
+          ${artifactPreview(b, a)}
+        </div>
+      </div>
+    </div>`;
+  }).join('') : '<div class="emp">这条分支还没有登记物料</div>'}`;
+};
+/* 物料内容：手工登记的有 content；git 扫来的有 filePath → 用 git show 读该分支的原文。
+   Mac 形态下 git 读文件是异步桥调用，所以这里是 async。
+   读回来的结果放在 S 之外的独立 Map 里缓存 —— 免得文件正文被塞进 S，
+   每次 save() 都要跟着序列化一遍发给 SQLite。 */
+const _contentCache = new Map();
+function clearContentCache(){ _contentCache.clear(); }
+/* ★ 返回的是 { ok:true, text } / { ok:false, err } —— **不是字符串**。
+   为什么（2026-10-14 做「一键复制原文」时改的）：
+   原来读不到文件就返回一句「给人看的占位文案」（「（读取失败：…）」）。界面上没问题，
+   但复制功能要的是**原文**，它没法区分「这是文件内容」和「这是句错误提示」——
+   会把那句提示当原文塞进剪贴板，用户贴到别处才发现是句报错（**假成功**）。
+   所以把两件事在接口上分开：ok=true 才是真内容，ok=false 时 err 交给界面去显示。 */
+async function artifactContent(b, a){
+  if (a.content) return { ok:true, text:a.content };
+  if (!a.filePath) return { ok:false, err:'这条物料没有正文' };
+  const key = b.id + '\u0000' + a.id + '\u0000' + a.filePath;
+  if (_contentCache.has(key)) return _contentCache.get(key);
+  const r = getRepo(b.repoId);
+  let v;
+  if (!r || !r.path){
+    v = { ok:false, err:'仓库没记录本地路径，读不到文件' };
+  } else {
+    try {
+      const t = await Git.readFile(r.path, a.filePath, b.name);
+      v = t ? { ok:true, text:t }
+            : { ok:false, err:'没取到 ' + a.filePath + '（该分支可能已删除此文件）' };
+    } catch(e){
+      v = { ok:false, err:'读取失败：' + (e && e.message ? e.message : e) };
+    }
+  }
+  _contentCache.set(key, v);
+  return v;
+}
+/* 预览块：有 content 的直接展开看；只有 filePath 的做成「展开时才去读」的懒加载，
+   免得每 render 一次就对每个物料跑一遍 git show。
+   展开后正文上方有一条工具条（.cbar）：「N 行 · M 字符」+「⧉ 复制原文」。
+   复制按钮放在 <summary> **外面**（details 内部、pre 上方）—— 放 summary 里点一下
+   会连带把 details 开合（summary 的默认行为），得额外 preventDefault 去拦，
+   而且「查看内容原文时才能复制」本来就是这个需求的语义（用户原话）。 */
+function artifactPreview(b, a){
+  const src = a.filePath ? ('文件：' + a.filePath) : (a.content ? '查看内容原文' : '');
+  if (!src) return '';
+  const cbtn = a.content
+    ? `<span class="mini">${a.content.split('\n').length} 行 · ${a.content.length} 字符</span>
+       <span class="spacer"></span>
+       <button class="btn sm" data-act="copy-art" data-bid="${esc(b.id)}" data-aid="${esc(a.id)}"
+         title="把这段原文整段复制到剪贴板">⧉ 复制原文</button>`
+    : `<span class="mini cmeta">展开后显示</span><span class="spacer"></span>
+       <button class="btn sm" data-act="copy-art" data-bid="${esc(b.id)}" data-aid="${esc(a.id)}"
+         title="读出该分支的文件原文并整段复制到剪贴板">⧉ 复制原文</button>`;
+  const bar = `<div class="cbar">${cbtn}</div>`;
+  if (a.content)
+    return `<details class="code"><summary>${esc(src)}</summary>${bar}<pre>${esc(a.content)}</pre></details>`;
+  return `<details class="code lazy" data-bid="${esc(b.id)}" data-aid="${esc(a.id)}">`
+       + `<summary>${esc(src)}</summary>${bar}<pre>展开时读取…</pre></details>`;
+}
+/* details 的 toggle 事件不冒泡，所以在捕获阶段接 */
+document.addEventListener('toggle', async e => {
+  const d = e.target;
+  if (!d || !d.classList || !d.classList.contains('lazy') || !d.open) return;
+  if (d.dataset.loaded) return;
+  d.dataset.loaded = '1';
+  const pre = d.querySelector('pre'); if (!pre) return;
+  const b = getB(d.dataset.bid);
+  const a = b && b.artifacts.find(x => x.id === d.dataset.aid);
+  if (!b || !a){ pre.textContent = '（这条物料已经被删掉了）'; pre.classList.add('bad'); return; }
+  const r = await artifactContent(b, a);
+  pre.textContent = r.ok ? r.text : ('（' + r.err + '）');
+  pre.classList.toggle('bad', !r.ok);
+  const meta = d.querySelector('.cmeta');
+  if (meta) meta.textContent = r.ok ? (r.text.split('\n').length + ' 行 · ' + r.text.length + ' 字符') : r.err;
+}, true);
+
+VIEWS.artifacts = function(){
+  const f = S.ui.fType;
+  let rows = scopedArtifacts();
+  if (f) rows = rows.filter(r => r.a.type === f);
+  if (S.ui.onlyUnexec) rows = rows.filter(r => !r.a.executed);
+  const unexec = rows.filter(r => !r.a.executed);
+  const byType = {};
+  scopedArtifacts().forEach(r => { byType[r.a.type] = (byType[r.a.type]||0) + 1; });
+  return `
+  <div class="card" style="padding:11px 14px">
+    <div class="flexr wrap" style="gap:8px">
+      <button class="btn sm ${!f?'pri':''}" data-act="f-type" data-v="">全部类型 ${scopedArtifacts().length}</button>
+      ${S.typeDefs.map(t => {
+        const n = byType[t.k] || 0; if (!n) return '';
+        return `<button class="btn sm ${f===t.k?'pri':''}" data-act="f-type" data-v="${t.k}"
+          style="${f===t.k?'':'border-color:'+t.c+'44;color:'+t.c}">
+          <span class="swatch" style="background:${t.c}"></span> ${esc(t.t)} ${n}</button>`;
+      }).join('')}
+      <span class="spacer"></span>
+      <label class="flexr" style="gap:6px;font-size:12.5px;color:var(--mut);cursor:pointer">
+        <input type="checkbox" data-act="f-unexec" ${S.ui.onlyUnexec?'checked':''}> 只看未执行</label>
+    </div>
+  </div>
+  ${rows.length ? `<div class="card" style="padding:0;overflow:hidden;margin-top:13px"><table>
+    <thead><tr><th style="width:40px">执行</th><th>物料</th><th>类型</th><th>所属分支</th><th>仓库</th></tr></thead>
+    <tbody>${rows.map(r => {
+      const ty = getType(r.a.type);
+      return `<tr>
+        <td><input type="checkbox" data-act="toggle-art" data-bid="${r.b.id}" data-id="${r.a.id}" ${r.a.executed?'checked':''}></td>
+        <td><div style="font-weight:600;font-size:13px">${esc(r.a.name)}</div>
+          ${r.a.note?`<div class="mini" style="margin-top:2px">${esc(r.a.note)}</div>`:''}</td>
+        <td><span class="chip" style="color:${ty.c};background:${ty.c}14">${esc(ty.t)}</span>
+          <div class="mini" style="margin-top:3px">第 ${ty.sec||3} 章</div></td>
+        <td class="mono mini"><a data-act="open" data-id="${r.b.id}">${esc(r.b.name)}</a></td>
+        <td class="mini">${esc(repoName(r.b.repoId))}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="mini" style="margin-top:9px">共 ${rows.length} 条，其中未执行 ${unexec.length} 条。</p>`
+    : '<div class="emp" style="margin-top:16px">没有匹配的物料</div>'}`;
+};
+
+/* 上线单的「已勾选」= plan.sel 里还活着的分支，**不按仓库筛选**。
+   ★ 候选列表按仓库筛只是为了少列几行；勾选状态是全局的。
+     两处各算一遍就会出现「界面只勾了 1 条、生成出来 2 条」——
+     界面算 scopedBranches 内的、生成算全量，多出来的那条在界面上根本没有勾选框可取消。 */
+function planSelected(){ return S.ui.plan.sel.map(getB).filter(Boolean); }
+
+VIEWS.release = function(){
+  const p = S.ui.plan;
+  const cand = scopedBranches().filter(b => b.status !== 'abandoned');
+  const candIds = new Set(cand.map(b => b.id));
+  const sel = planSelected();
+  const selIds = new Set(sel.map(b => b.id));
+  const hidden = sel.filter(b => !candIds.has(b.id));    // 勾了、但被当前仓库筛选挡住的那几条
+  const arts = [];
+  sel.forEach(b => b.artifacts.forEach(a => arts.push({b, a})));
+  const unexecN = arts.filter(x => !x.a.executed).length;
+  const byRepo = {};
+  sel.forEach(b => { byRepo[b.repoId] = (byRepo[b.repoId]||0) + 1; });
+  return `
+  <div class="card"><div class="frm">
+    <div class="full"><label>上线单标题</label>
+      <input class="inp" id="p-title" value="${esc(p.title)}" placeholder="优化登录页面 UI"></div>
+    <div><label>目标环境</label>
+      <select id="p-env"><option ${p.env==='PROD'?'selected':''}>PROD</option><option ${p.env==='UAT'?'selected':''}>UAT</option></select></div>
+    <div><label>已选</label><div class="mini" style="padding-top:7px">${sel.length} 条分支 · 覆盖 ${Object.keys(byRepo).length} 个仓库</div></div>
+  </div></div>
+  <h2 class="sec">候选分支（${cand.length}）</h2>
+  ${cand.length ? `<div class="card" style="padding:0;overflow:hidden"><table>
+    <thead><tr><th style="width:40px">选</th><th>分支</th><th>仓库</th><th>功能</th><th>状态</th><th>物料</th></tr></thead>
+    <tbody>${cand.map(b => `<tr>
+      <td><input type="checkbox" data-act="plan-sel" data-id="${b.id}" ${selIds.has(b.id)?'checked':''}></td>
+      <td class="mono">${esc(b.name)}</td><td class="mini">${esc(repoName(b.repoId))}</td>
+      <td>${esc(b.title)}</td><td>${statusChip(b.status)}</td>
+      <td class="mini">${b.artifacts.filter(a=>a.executed).length}/${b.artifacts.length}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="emp">没有候选分支</div>'}
+  ${hidden.length ? `<h2 class="sec">已勾选 · 不在当前仓库筛选里（${hidden.length}）</h2>
+  <div class="notebox dgr"><b>这些分支本次生成也会带上。</b>勾选是全局的、不随仓库筛选变；
+    上面「候选分支」里看不到它们，所以单列出来 —— 不需要就取消勾选。</div>
+  <div class="card" style="padding:0;overflow:hidden"><table>
+    <thead><tr><th style="width:40px">选</th><th>分支</th><th>仓库</th><th>功能</th><th>状态</th><th>物料</th></tr></thead>
+    <tbody>${hidden.map(b => `<tr>
+      <td><input type="checkbox" data-act="plan-sel" data-id="${b.id}" checked></td>
+      <td class="mono">${esc(b.name)}</td><td class="mini">${esc(repoName(b.repoId))}</td>
+      <td>${esc(b.title)}</td><td>${statusChip(b.status)}</td>
+      <td class="mini">${b.artifacts.filter(a=>a.executed).length}/${b.artifacts.length}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+  <h2 class="sec">执行清单预览</h2>
+  <div class="card"><div class="flexr wrap">
+    <span class="mini">合计 ${arts.length} 条物料，未执行 <b style="color:${unexecN?'#b45309':'#15803d'}">${unexecN}</b> 条</span>
+    <span class="spacer"></span>
+    <button class="btn pri" data-act="gen-doc" ${sel.length?'':'disabled'}>生成上线文档</button>
+  </div></div>`;
+};
+
+VIEWS.types = function(){
+  const grouped = {2:[],3:[],4:[]};
+  S.typeDefs.forEach(t => { (grouped[t.sec] || grouped[3]).push(t); });
+  return `
+  <div class="notebox blue"><b>这里维护的就是「登记物料」时下拉框里的选项。</b>
+    新增/改名/换颜色/换归属章节，都会立刻反映到物料登记和生成的上线文档里（章节决定它落在文档第 2/3/4 章）。</div>
+  ${[2,3,4].map(sec => `<h2 class="sec">第 ${sec} 章 · ${SECTIONS[sec]}</h2>
+    <div class="card" style="padding:0;overflow:hidden"><table>
+      <thead><tr><th style="width:150px">类型</th><th>标识 key</th><th style="width:130px">颜色</th>
+        <th style="width:110px">代码块语言</th><th style="width:100px">使用中</th><th></th></tr></thead>
+      <tbody>${(grouped[sec]||[]).length ? grouped[sec].map(t => `<tr>
+        <td><span class="chip" style="color:${t.c};background:${t.c}14">${esc(t.t)}</span></td>
+        <td class="mono mini">${esc(t.k)}</td>
+        <td><span class="swatch" style="background:${t.c}"></span> <span class="mono mini">${esc(t.c)}</span></td>
+        <td class="mono mini">${esc(t.fence) || '<span class="mini">纯文本</span>'}</td>
+        <td class="mini">${typeUsage(t.k)} 条</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn sm link" data-act="edit-type" data-id="${t.k}">编辑</button>
+          <button class="btn sm link" data-act="move-type" data-id="${t.k}" data-dir="-1">↑</button>
+          <button class="btn sm link" data-act="move-type" data-id="${t.k}" data-dir="1">↓</button>
+          <button class="btn sm link dgr" data-act="del-type" data-id="${t.k}">删除</button>
+        </td></tr>`).join('') : '<tr><td colspan="6" class="emp">这一章还没有类型</td></tr>'}
+      </tbody></table></div>`).join('')}
+  <p class="mini" style="margin-top:12px">已登记过的物料在使用某类型时，该类型不允许直接删除（先改归属）；历史物料不会因类型删除而丢失，会退化成「其他」显示。</p>`;
+};
+
+/* ---- 检查更新 ----
+   结果只放内存（UPD），不落库：换个版本重开就该重新查。
+   渲染走 render()，所以这里只负责改状态 + 触发重绘，不直接摸 DOM。 */
+let UPD = null;        // {ok, current, latest, hasUpdate, url, err} | null
+let UPDING = false;    // 正在检查
+function updHtml(){
+  if (!UPD) return '尚未检查';
+  if (!UPD.ok) return '检查失败：' + esc(UPD.err || '未知错误');
+  if (!UPD.latest) return `还没有发布过 Release（当前 <b>v${esc(UPD.current)}</b>）`;
+  if (UPD.hasUpdate) return `发现新版本 <b>v${esc(UPD.latest)}</b>（当前 v${esc(UPD.current)}）`;
+  return `已是最新版本（<b>v${esc(UPD.current)}</b>）`;
+}
+async function doCheckUpdate(){
+  if (UPDING) return;
+  UPDING = true; render();
+  try {
+    UPD = await Git.checkUpdate();
+  } catch(e){
+    UPD = { ok:false, current: APP_VERSION, err: (e && e.message) ? e.message : String(e) };
+  }
+  UPDING = false; render();
+  if (UPD && UPD.ok && UPD.hasUpdate) toast('发现新版本 v' + UPD.latest);
+}
+VIEWS.settings = function(){
+  const artTotal = S.branches.reduce((n,b)=>n+b.artifacts.length, 0);
+  return `
+  <!-- ═══ 已停用：数据存储卡片 ═══
+       存储信息改由上方「数据条」一行承载（只在设置页出现），
+       这里是整块（含 打开数据目录/导出 JSON/导入 JSON/载入示例/清空台账 五个按钮）注释掉。
+       要恢复：删掉本行到下面 ═══ 已停用结束 ═══ 那一行即可。
+  <div class="card">
+    <h2 class="sec" style="margin:0 0 8px">数据存储</h2>
+    <div class="kv"><b>运行时</b><span class="mono mini">${MAC ? 'Mac App（WKWebView + 系统 SQLite）' : UT ? 'uTools 插件' : '浏览器预览'}</span></div>
+    <div class="kv"><b>落盘方式</b><span class="mini">${STORE_LABEL} · 任何改动自动保存</span></div>
+    <div class="kv"><b>当前内容</b><span class="mini">${S.repos.length} 个仓库 · ${S.branches.length} 条分支 · ${artTotal} 条物料 · ${S.typeDefs.length} 种物料类型</span></div>
+    <div class="notebox" style="margin:12px 0 0">
+      <b>不会自动初始化：</b>首次打开是<b>空台账 + 引导页</b>，示例数据只能从下面「载入示例数据」按钮手动载入。
+      清空后重开也不会自己长回来。</div>
+    <div class="flexr wrap" style="gap:8px;margin-top:12px">
+      ${(MAC || UT) ? '<button class="btn" data-act="open-dir">打开数据目录</button>' : ''}
+      <button class="btn" data-act="export-json">导出数据 JSON</button>
+      <button class="btn" data-act="import-json">导入数据 JSON</button>
+      <span class="spacer"></span>
+      <button class="btn" data-act="load-demo">载入示例数据</button>
+      <button class="btn dgr" data-act="clear-all">清空台账</button>
+    </div>
+  </div>
+  ═══ 已停用结束 ═══ -->
+  <div class="card">
+    <h2 class="sec" style="margin:0 0 8px">仓库来源</h2>
+    <div class="flexr wrap" style="gap:8px">
+      <button class="btn" data-act="pick-local-repo">从本机选择仓库</button>
+      <button class="btn" data-act="new-repo">新建仓库（git init）</button>
+      <button class="btn" data-act="scan-root">扫描根目录</button>
+    </div>
+    <div class="kv" style="margin-top:10px"><b>扫描根目录</b>
+      <input class="inp mono" id="cfgRoot" style="flex:1" value="${esc(rootPath(CFG.root))}"></div>
+    <div class="flexr" style="gap:8px;margin-top:8px">
+      <button class="btn sm" data-act="save-root">保存根目录</button>
+      <button class="btn sm" data-act="pick-root">选择目录</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="sec" style="margin:0 0 8px">版本</h2>
+    <div class="kv"><b>当前版本</b><span class="mono mini">${APP_VERSION ? 'v' + esc(APP_VERSION) : '—'}</span></div>
+    <div class="kv"><b>更新状态</b><span class="mini">${UPDING ? '正在检查…' : updHtml()}</span></div>
+    <div class="flexr wrap" style="gap:8px;margin-top:12px">
+      <button class="btn" id="updBtn" data-act="check-update" ${UPDING?'disabled':''}>检查更新</button>
+      <button class="btn ${(UPD && UPD.ok && UPD.hasUpdate) ? 'pri' : 'sm'}" data-act="open-releases">${(UPD && UPD.ok && UPD.hasUpdate) ? '去下载 v' + esc(UPD.latest) : '打开发布页'}</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="sec" style="margin:0 0 8px">关于</h2>
+    <p class="mini" style="margin:0">分支看板 v2 · 台账数据在本机自动落盘。
+      拉取 = <code class="mono">git fetch --all --prune</code>；检出 = <code class="mono">git checkout &lt;branch&gt; &amp;&amp; git pull --ff-only</code>，
+      随后自动重算 master 基线并重扫物料。只做只读探针 + fetch/checkout/pull，从不 commit / push。</p>
+  </div>`;
+};
+
+/* ========================= 9. 弹窗 ========================= */
+function openModal(html, wide){
+  const dlg = document.getElementById('dlg');
+  dlg.className = 'dlg' + (wide ? ' wide' : '');   // 顺带把上一次的 .rz 摘掉
+  dlg.style.width = dlg.style.height = '';         // 每次打开都回默认尺寸，不把上一次拉过的尺寸带给下一个弹窗
+  dlg.innerHTML = html;
+  mountResize(dlg);                                // innerHTML 换掉了，手柄要重新挂
+  document.getElementById('mask').classList.remove('hide');
+}
+function closeModal(){ document.getElementById('mask').classList.add('hide'); }
+/* ★ 点遮罩关闭 —— 但**按下与松手都必须发生在遮罩上**才算数。
+   症状（用户 2026-10-15 报）：「物料弹窗的关闭会受到弹窗中输入框中编辑或者复制粘贴影响」——
+   在弹窗的输入框 / 内容框里编辑，或者拖选一段文字准备复制粘贴时，弹窗会**被误关掉**，刚写的内容跟着丢。
+   根因：按 DOM 规范，click 事件的目标是 **mousedown 与 mouseup 的最近公共祖先**。
+   在输入框里按下 → 鼠标划出对话框 → 在旁边的遮罩上松手，click 的 target 就成了 #mask，
+   于是「点遮罩关闭」被误触发。拖选一长段 SQL 时鼠标划出框外，就是最常见的场景。
+   修法：记下按下 / 松手时的目标，两次都落在遮罩本身才关；
+   凡是 mousedown 不在遮罩上的 click，一律不再当成「点外面关闭」。 */
+let _maskDownOnSelf = false, _maskUpOnSelf = false;
+const maskEl = document.getElementById('mask');
+maskEl.addEventListener('mousedown', e => { _maskDownOnSelf = (e.target === maskEl); });
+maskEl.addEventListener('mouseup',   e => { _maskUpOnSelf   = (e.target === maskEl); });
+maskEl.addEventListener('click', e => {
+  const onSelf = (e.target === maskEl) && _maskDownOnSelf && _maskUpOnSelf;
+  _maskDownOnSelf = _maskUpOnSelf = false;          // 一次点击一个周期，点完就复位
+  if (onSelf) closeModal();
+});
+
+/* ★ 弹窗右下角拉缩（用户 2026-10-15：「弹窗需支持从右下角拉缩大小」）。
+   几点刻意的取舍：
+   ① 手柄挂在 #dlg 里、由 openModal 每次重建 —— 弹窗内容是整块 innerHTML 换的，
+      挂在外面的手柄会跟内容脱节；absolute 定位不参与 .dlg 的 flex 排布，无副作用。
+   ② 第一次按下先量当前 rect、写成行内 px，再加 .rz —— 这样「只往右拉宽」时高度不会跳。
+   ③ 拉缩期间 mouseup 可能落在窗口外收不到，所以 mousemove 里用 `e.buttons===0` 兜底收尾，
+      再加 window 的 blur（cmd-tab 走了也一样）—— 否则会卡在「松手了还在跟着动」。
+   ④ 上限跟着窗口算（.mask 上下 46px、左右 16px 的边距留着），下限 420×240。 */
+const DLG_MIN_W = 420, DLG_MIN_H = 240;
+let _rz = null;
+function _rzMaxW(){ return Math.max(DLG_MIN_W, window.innerWidth  - 32); }
+function _rzMaxH(){ return Math.max(DLG_MIN_H, window.innerHeight - 92); }
+function _rzClamp(v, lo, hi){ return Math.min(Math.max(v, lo), hi); }
+function mountResize(dlg){
+  if (dlg.querySelector('.rsz')) return;
+  const h = document.createElement('div');
+  h.className = 'rsz';
+  h.title = '拖动调整弹窗大小';
+  h.appendChild(document.createElement('i'));
+  h.addEventListener('mousedown', e => {
+    if (e.button) return;                                  // 只认左键
+    const r = dlg.getBoundingClientRect();
+    dlg.classList.add('rz');
+    dlg.style.width  = r.width  + 'px';
+    dlg.style.height = r.height + 'px';
+    _rz = { dlg: dlg, x: e.clientX, y: e.clientY, w: r.width, h: r.height };
+    document.body.classList.add('rzdrag');
+    e.preventDefault();                                    // 别顺手把旁边的文字划选中
+  });
+  dlg.appendChild(h);
+}
+function endResize(){
+  if (!_rz) return;
+  _rz = null;
+  document.body.classList.remove('rzdrag');
+}
+document.addEventListener('mousemove', e => {
+  if (!_rz) return;
+  if (!e.buttons){ endResize(); return; }                  // 在窗口外松手：收不到 mouseup，看按键状态兜底
+  const d = _rz;
+  d.dlg.style.width  = _rzClamp(d.w + e.clientX - d.x, DLG_MIN_W, _rzMaxW()) + 'px';
+  d.dlg.style.height = _rzClamp(d.h + e.clientY - d.y, DLG_MIN_H, _rzMaxH()) + 'px';
+});
+document.addEventListener('mouseup', endResize);
+window.addEventListener('blur', endResize);
+/* 窗口被拉小 → 把已经拉大的弹窗收回可视区（.mask 有 overflow:auto 兜底，但不该让人去滚） */
+window.addEventListener('resize', () => {
+  const dlg = document.getElementById('dlg');
+  if (!dlg || !dlg.classList.contains('rz') || !dlg.style.width) return;
+  dlg.style.width  = Math.min(parseFloat(dlg.style.width),  _rzMaxW()) + 'px';
+  dlg.style.height = Math.min(parseFloat(dlg.style.height), _rzMaxH()) + 'px';
+});
+
+/* ---- 分支 ---- */
+/* 依赖分支选择器的状态：当前弹窗里已勾选的 id + 正在编辑的分支 id（自己不能当自己的依赖）。
+   ★ 只重绘 chips 与列表，**绝不重建 #depQ** —— 换掉那个 input 会把 IME 组字打断（见 IME 守卫那段）。 */
+let depPick = [], depCur = '';
+function depDraw(){
+  const qEl = document.getElementById('depQ'), chipsEl = document.getElementById('depChips'), listEl = document.getElementById('depList');
+  if (!qEl || !chipsEl || !listEl) return;
+  const q = qEl.value.trim().toLowerCase();
+  const picked = depPick.map(getB).filter(Boolean);
+  chipsEl.innerHTML = picked.length
+    ? picked.map(b => `<span class="dpchip"><span class="mono">${esc(repoName(b.repoId))}/${esc(b.name)}</span><a data-act="dep-rm" data-id="${b.id}">×</a></span>`).join('')
+    : '<span class="mini">还没有选依赖分支（可不选）</span>';
+  /* 本仓库置顶 —— 多数依赖就在同一个仓库里，别让人先在几十条里翻 */
+  const cur = depCur ? (getB(depCur) || {}).repoId : '';
+  const order = [cur].concat(S.repos.map(r => r.id)).filter((x, i, a) => x && a.indexOf(x) === i);
+  const hit = b => !q || (b.name + ' ' + (b.title || '') + ' ' + repoName(b.repoId)).toLowerCase().indexOf(q) >= 0;
+  let html = '', n = 0;
+  order.forEach(rid => {
+    const list = S.branches.filter(b => b.repoId === rid && b.id !== depCur && hit(b));
+    if (!list.length) return;
+    n += list.length;
+    html += `<div class="dprepo"><span>${esc(repoName(rid))}</span><span>${list.length}</span></div>`
+      + list.map(b => `<div class="dprow${depPick.includes(b.id) ? ' on' : ''}" data-act="dep-toggle" data-id="${b.id}">`
+        + `<span class="dpbox">${depPick.includes(b.id) ? '✓' : ''}</span>`
+        + `<span class="mono">${esc(b.name)}</span><span class="mini">${esc(b.title || '')}</span></div>`).join('');
+  });
+  listEl.innerHTML = n ? html : '<div class="emp" style="padding:14px">没有匹配的分支</div>';
+}
+function modalBranch(id){
+  /* 新建分支的默认仓库：跟随当前「按仓库筛选」的值，退化才取第一条。
+     2026-12-11 用户报「新建的 dev-2.2.41 / dev-2.2.42 刷新后消失」：这里原先写死 S.repos[0]，
+     在当前仓库视图里新建，分支被挂到列表第一条（另一个仓库），切回筛选就看不见。 */
+  const defRepo = (S.ui.repoFilter && getRepo(S.ui.repoFilter)) ? S.ui.repoFilter : ((S.repos[0]||{}).id || '');
+  const b = id ? getB(id) : {name:'',title:'',desc:'',owner:'',status:'ready',env:'PROD',masterBase:'',
+    lastCommitAt:'',releasedAt:'',repoId: defRepo,modules:[],dependsOn:[],notes:''};
+  if (!S.repos.length){ toast('先去「仓库管理」加一个仓库'); return; }
+  depPick = (b.dependsOn || []).slice();
+  depCur = id || '';
+  openModal(`<header><h3>${id?'编辑分支':'新建分支'}</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body"><div class="frm">
+      <div><label>仓库</label><select id="f-repoId">${S.repos.map(r=>`<option value="${r.id}" ${b.repoId===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
+      <div><label>分支名</label><input class="inp mono" id="f-name" value="${esc(b.name)}" placeholder="develop-2.2.14"></div>
+      <div class="full"><label>这个分支是做什么的（功能标题）</label><input class="inp" id="f-title" value="${esc(b.title)}" placeholder="登录页面样式修改"></div>
+      <div class="full"><label>详细说明</label><textarea id="f-desc" style="min-height:70px">${esc(b.desc)}</textarea></div>
+      <div><label>状态</label><select id="f-status">${Object.keys(STATUS).map(k=>`<option value="${k}" ${b.status===k?'selected':''}>${STATUS[k].t}</option>`).join('')}</select></div>
+      <div><label>目标环境</label><select id="f-env"><option ${b.env==='PROD'?'selected':''}>PROD</option><option ${b.env==='UAT'?'selected':''}>UAT</option></select></div>
+      <div><label>负责人</label><input class="inp" id="f-owner" value="${esc(b.owner)}"></div>
+      <div><label>最后提交日期</label><input class="inp" id="f-last" value="${esc(b.lastCommitAt)}" placeholder="2026-09-28"></div>
+      <div><label>master 基线</label><input class="inp mono" id="f-base" value="${esc(b.masterBase)}" placeholder="aa8cad25eac"></div>
+      <div><label>上线日期（已上线才填）</label><input class="inp" id="f-rel" value="${esc(b.releasedAt)}" placeholder="2026-09-20"></div>
+      <div class="full"><label>涉及模块（逗号分隔）</label><input class="inp" id="f-mods" value="${esc((b.modules||[]).join(','))}"></div>
+      <div class="full"><label>依赖分支（可跨仓库，按仓库分组；本分支不列）</label>
+        <div class="dep">
+          <div class="dpchips" id="depChips"></div>
+          <input class="inp" id="depQ" placeholder="搜索分支 / 功能 / 仓库 …" autocomplete="off">
+          <div class="dplist" id="depList"></div>
+        </div></div>
+      <div class="full"><label>备注 / 提醒</label><textarea id="f-notes" style="min-height:60px">${esc(b.notes)}</textarea></div>
+    </div></div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="save-branch" data-id="${id||''}">保存</button></footer>`);
+  depDraw();
+}
+function saveBranch(id){
+  const g = x => document.getElementById('f-' + x).value.trim();
+  const deps = depPick.slice();
+  const data = { repoId:g('repoId'), name:g('name'), title:g('title'), desc:g('desc'),
+    status:g('status'), env:g('env'), owner:g('owner'), masterBase:g('base'),
+    lastCommitAt:g('last'), releasedAt:g('rel'),
+    modules:g('mods') ? g('mods').split(/[,，]/).map(s=>s.trim()).filter(Boolean) : [],
+    dependsOn:deps, notes:g('notes') };
+  if (!data.name){ toast('分支名必填'); return; }
+  /* 同仓库同名只留一条：重名会让物料摊到两条记录上，还会让人误以为分支「丢了」 */
+  const dup = S.branches.find(x => x.id !== (id || '') && x.repoId === data.repoId && x.name === data.name);
+  if (dup){
+    closeModal(); S.ui.detail = dup.id; S.ui.view = 'detail'; render();
+    toast('该仓库已有同名分支，已跳到那条：' + repoName(dup.repoId) + ' / ' + dup.name);
+    return;
+  }
+  let saved = null;
+  if (id){ saved = getB(id); Object.assign(saved, data); }
+  else { saved = Object.assign({id:uid('b'), commits:[], artifacts:[], lastFetchAt:''}, data);
+    S.branches.push(saved); S.ui.detail = saved.id; S.ui.view = 'detail'; }
+  closeModal(); render();
+  /* 提示里带上仓库：万一还是挂到了别的仓库，用户当场就能看见，而不是刷新后才发现没了 */
+  toast('已保存 · ' + repoName(saved.repoId) + ' / ' + saved.name);
+}
+
+/* ---- 仓库：从本机选择 ---- */
+async function pickLocalRepo(){
+  if (!Git.live){ openModal(mockPickHtml(), true); return; }
+  const info = await Git.pickRepoDir();
+  if (!info) return;                                  // 用户取消
+  if (!info.isRepo){
+    const { dir, base } = splitPath(info.path);
+    if (!confirm('这个目录还不是 git 仓库：\n\n' + info.path + '\n\n要在这里执行 git init 吗？\n（主分支用 master）')) return;
+    const nr = await Git.newRepo({ parent: dir, name: base, main: 'master' });
+    if (!nr.ok){ toast('git init 失败：' + gitErr(nr.err)); return; }
+    uploadRepoToLedger(nr);
+    if (!nr.branchCount){ toast('已初始化 ' + nr.name + '（还没有任何提交，分支列表为空）'); }
+  } else {
+    uploadRepoToLedger(info);
+  }
+}
+/* 把检测到的仓库带进台账，并弹出它的分支列表供勾选导入 */
+async function uploadRepoToLedger(info){
+  let rep = S.repos.find(x => x.path === info.path);
+  if (!rep){
+    rep = { id: uid('r'), name: info.name, kind: '后端', path: info.path,
+      main: info.main || '', current: info.current || '', branchCount: 0,
+      remoteCount: 0, lastFetchAt: info.isRepo ? nowStr() : '', note: '' };
+    S.repos.push(rep);
+  } else {
+    rep.main = info.main || rep.main;
+    rep.current = info.current || rep.current;
+    if (info.isRepo) rep.lastFetchAt = nowStr();
+  }
+  if (!info.isRepo || !info.branchCount){ render(); save(); toast('已加入仓库：' + info.name); return; }
+  if (!Git.live){ render(); save(); toast('已加入仓库：' + info.name); return; }
+  Busy.key = 'scan'; render();
+  setTimeout(async () => {
+    try {
+      const sc = await Git.scanRepo(info.path);
+      Busy.key = null;
+      window._scan = { root:'', repos:[sc] };
+      openModal(scanModalHtml([sc], info.path), true);
+    } catch(e){ Busy.key = null; render(); toast('扫描失败：' + gitErr(e && e.message)); }
+  }, 30);
+}
+function mockPickHtml(){
+  const rows = MockRepo.detected.map((r,i) => {
+    const has = S.repos.some(x => x.path === r.path);
+    return `<tr><td><input type="checkbox" class="pk" data-i="${i}" ${has?'disabled':''}></td>
+      <td><b>${esc(r.name)}</b>${has?' <span class="mini">（已在台账）</span>':''}</td>
+      <td><span class="tag">${esc(r.kind)}</span></td>
+      <td class="mono mini">${esc(r.path)}</td>
+      <td class="mini">约 ${r.branchCount} 条分支 · 主分支 ${esc(r.main)}</td></tr>`;
+  }).join('');
+  return `<header><h3>从本机选择仓库（浏览器模式）</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body"><p class="mini">真实环境里这一步会调起系统目录选择框（<code class="mono">utools.showOpenDialog</code>）。</p>
+      <table><thead><tr><th style="width:34px"></th><th>仓库</th><th>类型</th><th>路径</th><th>分支</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="add-local-repo">加入台账</button></footer>`;
+}
+function addLocalRepoMock(){
+  const picked = [...document.querySelectorAll('.pk')].filter(c => c.checked).map(c => MockRepo.detected[+c.dataset.i]);
+  if (!picked.length){ toast('至少勾一个仓库'); return; }
+  let n = 0;
+  picked.forEach(r => {
+    if (S.repos.some(x => x.path === r.path)) return;
+    S.repos.push({id:uid('r'), name:r.name, kind:r.kind, path:r.path, main:r.main, current:r.current,
+      branchCount:r.branchCount, remoteCount:0, lastFetchAt:nowStr(), note:''});
+    n++;
+  });
+  closeModal(); render(); toast('已加入 ' + n + ' 个仓库（模拟）');
+}
+
+/* ---- 仓库：新建 ---- */
+function modalNewRepo(){
+  openModal(`<header><h3>新建仓库</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body"><div class="frm">
+      <div class="full"><label>放在哪个目录下</label>
+        <div class="flexr"><input class="inp mono" id="nr-parent" style="flex:1"
+          value="${esc(rootPath(CFG.root))}">
+          <button class="btn" data-act="pick-parent">浏览…</button></div>
+        <div class="hint">会在这个目录下建同名子目录</div></div>
+      <div><label>仓库名</label><input class="inp mono" id="nr-name" placeholder="new-portal-service"></div>
+      <div><label>类型</label><select id="nr-kind">${REPO_KINDS.map(k=>`<option>${k}</option>`).join('')}</select></div>
+      <div><label>主分支名</label><input class="inp mono" id="nr-main" value="master"></div>
+      <div><label>远端地址（可留空）</label><input class="inp mono" id="nr-remote" placeholder="git@github.com:you/repo.git"></div>
+      <div class="full"><div class="hint" style="margin:0">执行内容：<code class="mono">mkdir → git init -b &lt;主分支&gt; →（可选）git remote add origin</code>。
+        不会产生任何提交，也不会 push。</div></div>
+    </div></div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="save-new-repo">创建</button></footer>`);
+}
+async function saveNewRepo(){
+  const v = x => document.getElementById('nr-' + x).value.trim();
+  const name = v('name');
+  if (!name){ toast('仓库名必填'); return; }
+  if (S.repos.some(r => r.name === name)){ toast('同名仓库已在台账里'); return; }
+  const parent = v('parent'), main = v('main') || 'master';
+  if (Git.live){
+    const r = await Git.newRepo({ parent: parent, name: name, main: main, remote: v('remote') });
+    if (!r.ok){ toast('创建失败：' + gitErr(r.err)); return; }
+    S.repos.push({id:uid('r'), name:r.name, kind:v('kind'), path:r.path, main:r.main || main,
+      current:r.current || main, branchCount:0, remoteCount:0, lastFetchAt:nowStr(),
+      note: v('remote') ? '远端：' + v('remote') : ''});
+    closeModal(); render();
+    toast('已创建 ' + r.name + '（git init，主分支 ' + (r.main || main) + '）'
+      + (r.remoteErr ? '；remote 添加失败：' + gitErr(r.remoteErr) : ''));
+  } else {
+    S.repos.push({id:uid('r'), name:name, kind:v('kind'),
+      path: parent.replace(/\/$/,'') + '/' + name, main:main, current:main,
+      branchCount:0, remoteCount:0, lastFetchAt:nowStr(), note:''});
+    closeModal(); render(); toast('已创建（模拟）：' + name);
+  }
+}
+/* ---- 仓库：编辑 ---- */
+function modalRepo(id){
+  const r = getRepo(id); if (!r) return;
+  openModal(`<header><h3>编辑仓库</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body"><div class="frm">
+      <div><label>仓库名</label><input class="inp mono" id="rp-name" value="${esc(r.name)}"></div>
+      <div><label>类型</label><select id="rp-kind">${REPO_KINDS.map(k=>`<option ${r.kind===k?'selected':''}>${k}</option>`).join('')}</select></div>
+      <div class="full"><label>本地路径</label>
+        <div class="flexr"><input class="inp mono" id="rp-path" style="flex:1" value="${esc(r.path||'')}">
+          <button class="btn" data-act="pick-repo-path">浏览…</button></div>
+        <div class="hint">有了路径才能拉取 / 检出 / 实时读物料文件</div></div>
+      <div class="full"><label>备注</label><input class="inp" id="rp-note" value="${esc(r.note||'')}"></div>
+    </div></div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="save-repo" data-id="${id}">保存</button></footer>`);
+}
+function saveRepo(id){
+  const r = getRepo(id);
+  const g = x => document.getElementById('rp-' + x).value.trim();
+  r.name = g('name') || r.name; r.kind = g('kind'); r.path = g('path'); r.note = g('note');
+  closeModal(); render(); toast('已保存');
+}
+/* ---- 仓库：重新扫描 / 扫描根目录 ---- */
+function rescanRepo(id){
+  const r = getRepo(id); if (!r) return;
+  if (!r.path){ toast('这个仓库没有路径'); return; }
+  if (!Git.live){ toast('浏览器模式：模拟重新扫描'); return; }
+  Busy.key = 'fetch:' + id; render();
+  setTimeout(async () => {
+    try {
+      const sc = await Git.scanRepo(r.path);
+      const info = (await Git.inspectRepo(r.path)) || {};
+      Busy.key = null;
+      r.main = info.main || r.main; r.current = info.current || r.current;
+      r.branchCount = info.branchCount || 0; r.lastFetchAt = nowStr();
+      /* 重新扫描 → 内容缓存作废（分支上的文件可能已经变了） */
+      clearContentCache();
+      window._scan = { root:'', repos:[sc] };
+      openModal(scanModalHtml([sc], r.path), true);
+    } catch(e){ Busy.key = null; render(); toast('扫描失败：' + gitErr(e && e.message)); }
+  }, 30);
+}
+function modalScan(){
+  const root = rootPath(((document.getElementById('cfgRoot')||{}).value || '').trim() || CFG.root);
+  if (!root){ toast('先填扫描根目录'); S.ui.view = 'repos'; render(); return; }
+  CFG.root = root; saveConfig();
+  if (!Git.live){
+    window._scan = { root: root, repos: MockRepo.scan };
+    openModal(scanModalHtml(MockRepo.scan, root), true);
+    return;
+  }
+  Busy.key = 'scan'; render();
+  toast('正在扫描 git，分支多的话要几秒');
+  setTimeout(async () => {
+    try {
+      const list = await Git.listRepos(root);
+      const repos = [];
+      for (const r0 of (list || [])) repos.push(await Git.scanRepo(r0.path));
+      Busy.key = null; render();
+      if (!repos.length){ toast('这个目录下没找到 git 仓库'); return; }
+      window._scan = { root: root, repos: repos };
+      openModal(scanModalHtml(repos, root), true);
+    } catch(e){
+      Busy.key = null; render(); toast('扫描失败：' + gitErr(e && e.message));
+    }
+  }, 40);
+}
+function scanModalHtml(repos, root){
+  const total = repos.reduce((n,r) => n + r.branches.length, 0);
+  const body = repos.map((r, ri) => {
+    const rep = S.repos.find(x => x.name === r.name);
+    const rows = r.branches.map((b, bi) => {
+      const known = !!(rep && S.branches.some(x => x.repoId === rep.id && x.name === b.name));
+      return `<tr>
+        <td><input type="checkbox" class="gitck" data-r="${ri}" data-b="${bi}" ${known?'':'checked'}></td>
+        <td class="mono">${esc(b.name)}</td>
+        <td class="mini">${esc(b.lastCommitAt)}</td>
+        <td class="mini">${esc(b.author)}</td>
+        <td class="mono mini">${esc(b.baseline || '—')}${b.baselineHow==='merge-base'?' <span class="mini">未合过 master</span>':''}</td>
+        <td class="mini">${b.artifacts.length}</td>
+        <td class="mini">${known ? '已有 · 更新' : '<b>新分支</b>'}</td></tr>`;
+    }).join('');
+    return `<div style="margin-top:16px">
+      <div class="flexr wrap" style="gap:8px">
+        <b class="mono">${esc(r.name)}</b>
+        <span class="tag">主分支 ${esc(r.main||'未识别')}</span>
+        <span class="tag">当前 ${esc(r.current||'detached')}</span>
+        <span class="mini">${r.branches.length} 条分支</span>
+        ${r.path ? `<span class="mini mono">${esc(r.path)}</span>` : ''}
+      </div>
+      <table style="margin-top:6px"><thead><tr><th style="width:34px"></th><th>分支</th><th>最后提交</th>
+        <th>作者</th><th>master 基线</th><th>识别物料</th><th>台账</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>`;
+  }).join('');
+  return `<header><h3>扫描结果</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body">
+      <p class="mini">${root ? '<code class="mono">' + esc(root) + '</code> 下' : ''}扫到 <b>${repos.length}</b> 个仓库、<b>${total}</b> 条分支。
+        勾选要进台账的；已在台账里的默认不勾。导入会带上 master 基线与识别到的 SQL / yml / bpmn，
+        <b>物料只记文件路径</b> —— 生成文档时实时读，永远最新。</p>
+      ${body}</div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="git-import">导入勾选项</button></footer>`;
+}
+function gitImport(){
+  const scan = window._scan;
+  if (!scan){ closeModal(); return; }
+  let nb = 0, nup = 0, na = 0;
+  document.querySelectorAll('.gitck').forEach(ck => {
+    if (!ck.checked) return;
+    const r = scan.repos[+ck.dataset.r], b = r && r.branches[+ck.dataset.b];
+    if (!r || !b) return;
+    let rep = S.repos.find(x => (r.path && x.path === r.path) || x.name === r.name);
+    if (!rep){
+      rep = { id: uid('r'), name: r.name, kind: '后端', path: r.path, main: r.main,
+        current: r.current, branchCount: r.branches.length, remoteCount: 0,
+        lastFetchAt: nowStr(), note: '' };
+      S.repos.push(rep);
+    } else {
+      if (!rep.path) rep.path = r.path;
+      rep.main = r.main || rep.main;
+      rep.current = r.current || rep.current;
+      rep.branchCount = r.branches.length;
+      rep.lastFetchAt = nowStr();
+    }
+    let br = S.branches.find(x => x.repoId === rep.id && x.name === b.name);
+    if (!br){
+      br = { id: uid('b'), repoId: rep.id, name: b.name, title: '', desc: '', owner: b.author || '',
+        status: 'ready', env: 'UAT', masterBase: b.baseline || '', masterBaseHow: b.baselineHow || '',
+        lastCommitAt: b.lastCommitAt || '', releasedAt: '', lastFetchAt: nowStr(),
+        modules: [], dependsOn: [], commits: [], artifacts: [],
+        notes: 'git 扫描导入（基线：' + (b.baselineHow === 'merge-snapshot'
+          ? '该分支自己 merge 进来的 master 快照' : '与 master 的共同祖先 —— 这条分支从未合过 master') + '）。功能说明待补。' };
+      S.branches.push(br); nb++;
+    } else {
+      br.lastCommitAt = b.lastCommitAt || br.lastCommitAt;
+      br.lastFetchAt = nowStr();
+      if (!br.masterBase) br.masterBase = b.baseline || '';
+      if (!br.masterBaseHow) br.masterBaseHow = b.baselineHow || '';
+      nup++;
+    }
+    na += ingestArtifacts(br, b.artifacts);
+  });
+  CFG.repos = S.repos.filter(r => r.path).map(r => r.path);
+  saveConfig();
+  closeModal(); render();
+  toast('导入 ' + nb + ' 条新分支 / 更新 ' + nup + ' 条 / 登记 ' + na + ' 条物料');
+}
+
+/* ---- 物料 ---- */
+function guessType(t){
+  const hasSql = /\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|DECLARE|COMMIT|TRUNCATE)\b/i.test(t);
+  if (hasSql) return S.typeDefs.some(x=>x.k==='sql') ? 'sql' : (S.typeDefs[0]||{k:'other'}).k;
+  if (/^[ \t]*[\w.\-]+:[ \t]/m.test(t)) return S.typeDefs.some(x=>x.k==='nacos') ? 'nacos' : 'other';
+  return 'other';
+}
+function modalArtifact(bid, aid, prefill){
+  const b = getB(bid); if (!b){ toast('先选一条分支'); return; }
+  const a = aid ? b.artifacts.find(x => x.id === aid)
+    : {type: prefill ? guessType(prefill) : (S.typeDefs[0]||{k:'other'}).k, name:'', note:'', content: prefill || ''};
+  const grouped = {2:[],3:[],4:[]};
+  S.typeDefs.forEach(t => { (grouped[t.sec]||grouped[3]).push(t); });
+  openModal(`<header><h3>${aid?'编辑':'登记'}上线物料 · <span class="mono">${esc(b.name)}</span></h3>
+      <span class="spacer"></span><button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body grow"><div class="frm">
+      <div><label>类型 <span class="mini">（可在「物料类型」页维护）</span></label>
+        <select id="a-type">${[2,3,4].map(sec => `<optgroup label="第 ${sec} 章 · ${SECTIONS[sec]}">
+          ${(grouped[sec]||[]).map(t=>`<option value="${t.k}" ${a.type===t.k?'selected':''}>${esc(t.t)}</option>`).join('')}
+        </optgroup>`).join('')}</select></div>
+      <div><label>名称</label><input class="inp" id="a-name" value="${esc(a.name)}" placeholder="【表名】做什么"></div>
+      <div class="full"><label>备注（幂等？前置条件？不配会怎样？）</label><input class="inp" id="a-note" value="${esc(a.note)}"></div>
+    </div>
+      ${a.filePath ? `<div class="notebox blue" style="margin:12px 0 0">
+        这条物料的<span>内容来自仓库文件</span> <code class="mono">${esc(a.filePath)}</code>，
+        生成文档时用 <code class="mono">git show ${esc(b.name)}:${esc(a.filePath)}</code> 实时读，不用也不该手工改。
+        清空下面的内容框可保持"实时读"；一旦填写内容，就以你填的为准。</div>` : ''}
+      <div class="gbox"><label>内容（SQL / yml / 说明，直接粘贴）</label><textarea id="a-content">${esc(a.content)}</textarea></div>
+    </div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="save-artifact" data-bid="${bid}" data-id="${aid||''}">保存</button></footer>`);
+}
+function saveArtifact(bid, aid){
+  const b = getB(bid);
+  const val = x => document.getElementById('a-' + x).value;
+  const d = {type:val('type'), name:val('name').trim(), note:val('note').trim(), content:val('content')};
+  if (!d.name){ toast('名称必填'); return; }
+  if (aid){ Object.assign(b.artifacts.find(x=>x.id===aid), d); }
+  else { b.artifacts.push(Object.assign({id:uid('a'), executed:false}, d)); }
+  closeModal(); render(); toast('已保存');
+}
+
+/* ---- 物料类型 ---- */
+function modalType(k){
+  const t = k ? S.typeDefs.find(x=>x.k===k) : {k:'', t:'', c:'#2563eb', sec:3, fence:''};
+  openModal(`<header><h3>${k?'编辑':'新增'}物料类型</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body"><div class="frm">
+      <div><label>显示名称</label><input class="inp" id="t-t" value="${esc(t.t)}" placeholder="Nacos 配置"></div>
+      <div><label>标识 key <span class="mini">（英文，登记用）</span></label>
+        <input class="inp mono" id="t-k" value="${esc(t.k)}" placeholder="nacos" ${k?'readonly':''}></div>
+      <div><label>颜色</label><div class="flexr">
+        <input type="color" id="t-c" value="${esc(t.c)}" style="width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:7px;background:#fff">
+        <input class="inp mono" id="t-c2" value="${esc(t.c)}" style="flex:1"></div></div>
+      <div><label>代码块语言 <span class="mini">（生成文档时的围栏）</span></label>
+        <input class="inp mono" id="t-fence" value="${esc(t.fence)}" placeholder="sql / yaml / xml / json"></div>
+      <div class="full"><label>归到上线文档第几章</label>
+        <select id="t-sec">${[2,3,4].map(s=>`<option value="${s}" ${t.sec===s?'selected':''}>第 ${s} 章 · ${SECTIONS[s]}</option>`).join('')}</select></div>
+    </div></div>
+    <footer><button class="btn" data-act="close">取消</button>
+      <button class="btn pri" data-act="save-type" data-id="${k||''}">保存</button></footer>`);
+}
+function saveType(k){
+  const v = x => document.getElementById('t-' + x).value.trim();
+  const c2 = document.getElementById('t-c2').value.trim();
+  const d = {k: v('k'), t: v('t'), c: /^#[0-9a-f]{6}$/i.test(c2) ? c2 : v('c'), sec: +v('sec'), fence: v('fence')};
+  if (!d.t){ toast('名称必填'); return; }
+  if (!d.k){ toast('标识 key 必填'); return; }
+  if (k){ Object.assign(S.typeDefs.find(x=>x.k===k), d); }
+  else { if (S.typeDefs.some(x=>x.k===d.k)){ toast('标识 key 重复'); return; } S.typeDefs.push(d); }
+  closeModal(); render(); toast('已保存');
+}
+function delType(k){
+  const n = typeUsage(k);
+  if (n){ toast('还有 ' + n + ' 条物料在用这个类型，先改归属再删'); return; }
+  if (!confirm('删除物料类型「' + getType(k).t + '」？')) return;
+  S.typeDefs = S.typeDefs.filter(x => x.k !== k); render(); toast('已删除');
+}
+function moveType(k, dir){
+  const i = S.typeDefs.findIndex(x => x.k === k), j = i + (+dir);
+  if (i < 0 || j < 0 || j >= S.typeDefs.length) return;
+  const t = S.typeDefs.splice(i,1)[0]; S.typeDefs.splice(j,0,t); render();
+}
+
+/* ---- 分支详情页：物料卡片拖动排序 ----
+   只有左侧那个「抓手」可拖，不是整卡可拖（理由写在样式里 .grip 那段）。
+   顺序 = b.artifacts 的数组顺序，这一点很重要：卡片上显示的章序号 `sec.i+1`、
+   以及生成上线文档时的物料顺序（collect() 就是按数组 push 的）都跟着它走。
+   落库不用额外做什么 —— saveState 把 artifact.sort 写的就是数组下标。
+
+   ★ 拖拽期间**绝不 render()**：render() 会重建整块 #view，把正在被拖的那个元素
+   从 DOM 里摘掉，拖拽当场中断（和搜索框那个 IME 坑同源：都是「重绘换掉了
+   正在交互的元素」）。所以 dragover 只挪一条指示线，重排只在 drop 里做一次。 */
+let _dragArt = null;                        // { bid, id }；null = 当前没有在拖
+
+/** 落点下标（纯函数，自检直接测它）。from / hover 都是**原数组**里的下标，
+    below 表示落在悬停卡片的下半部分。返回的值给「先摘除、再插入」用：
+    摘除后 from 之后的元素整体前移一位，所以目标下标比 from 大时要减 1。 */
+function dropIndex(from, hover, below){
+  let t = hover + (below ? 1 : 0);
+  if (t > from) t -= 1;
+  return t;
+}
+/** 把某条物料挪到 toIndex；真的动了才返回 true */
+function moveArtifact(bid, id, toIndex){
+  const b = getB(bid); if (!b) return false;
+  const from = b.artifacts.findIndex(a => a.id === id);
+  if (from < 0) return false;
+  const to = Math.max(0, Math.min(b.artifacts.length - 1, toIndex));
+  if (to === from) return false;
+  const [a] = b.artifacts.splice(from, 1);
+  b.artifacts.splice(to, 0, a);
+  return true;
+}
+function clearDropMarks(){
+  document.querySelectorAll('.artcard.drop-line').forEach(el => el.classList.remove('drop-line','down'));
+}
+function endArtDrag(){
+  _dragArt = null; clearDropMarks();
+  document.querySelectorAll('.artcard.dragging').forEach(el => el.classList.remove('dragging'));
+}
+/* 事件委托：卡片是 render() 出来的，不能逐个绑。
+   ⚠️ 这几个 handler 必须容忍 `e.dataTransfer` 为 null —— 自检用的是合成的
+   MouseEvent（没有 dataTransfer），做非空校验会直接抛。 */
+document.addEventListener('dragstart', e => {
+  const grip = e.target.closest && e.target.closest('.grip'); if (!grip) return;
+  const card = grip.closest('.artcard'); if (!card) return;
+  _dragArt = { bid: card.dataset.bid, id: card.dataset.art };
+  card.classList.add('dragging');
+  try {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', card.dataset.art);   // 不带数据 WebKit 不会真的开始拖
+    e.dataTransfer.setDragImage(card, 24, 24);
+  } catch (_) {}
+});
+document.addEventListener('dragover', e => {
+  if (!_dragArt) return;
+  const card = e.target.closest && e.target.closest('.artcard'); if (!card) return;
+  e.preventDefault();                                          // 不拦这一下就不允许放下
+  try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+  // 悬停在正在拖的那张卡自己身上：不画线。落在「自己的下半部分」换算下来是原地不动，
+  // 要是还画一根线，就是「有线却什么都不会发生」的假承诺。
+  if (card.dataset.art === _dragArt.id) { clearDropMarks(); return; }
+  const r = card.getBoundingClientRect();
+  const below = (e.clientY - r.top) > r.height / 2;
+  if (card.classList.contains('drop-line') && card.classList.contains('down') === below) return;
+  clearDropMarks();
+  card.classList.add('drop-line');
+  if (below) card.classList.add('down');
+});
+document.addEventListener('drop', e => {
+  if (!_dragArt) return;                                       // 不是我们起的拖拽，别拦
+  e.preventDefault();
+  const d = _dragArt;
+  const card = e.target.closest && e.target.closest('.artcard');
+  let moved = false;
+  if (card) {
+    const b = getB(d.bid);
+    const from = b ? b.artifacts.findIndex(a => a.id === d.id) : -1;
+    if (from >= 0) {
+      const r = card.getBoundingClientRect();
+      const below = (e.clientY - r.top) > r.height / 2;
+      moved = moveArtifact(d.bid, d.id, dropIndex(from, +card.dataset.idx, below));
+    }
+  }
+  endArtDrag();
+  if (moved){ render(); toast('已调整物料顺序'); }              // render() 内部会 save()，顺序随之落库
+});
+document.addEventListener('dragend', endArtDrag);
+/* 顺手挡掉「从 Finder 拖文件进窗口」：WKWebView 默认会直接导航去打开那个文件，
+   整个台账界面就被顶掉了（页面里没有任何接受文件的地方）。不属于本次需求，
+   纯粹因为既然已经在管拖拽、就一并把这条路堵上。 */
+document.addEventListener('dragover', e => {
+  if (!_dragArt && e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.indexOf('Files') >= 0) e.preventDefault();
+});
+
+/* ---- 生成上线文档 ---- */
+function collect(sel){
+  const out = [];
+  sel.forEach(id => { const b = getB(id); if (!b) return;
+    b.artifacts.forEach(a => out.push({b, a, ty:getType(a.type)})); });
+  return out;
+}
+/* Markdown 表格单元格：`|` 会把这一列切断、换行会把这一行切断，统一转义掉 */
+function mcell(s){
+  return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+}
+/* 涉及模块 → 登记来源：一个模块一项，说明列写清它登记在哪条分支上 */
+function servicesOf(bs){
+  const out = [];
+  bs.forEach(b => (b.modules || []).forEach(m => {
+    let o = out.find(x => x.m === m);
+    if (!o){ o = {m:m, from:[]}; out.push(o); }
+    o.from.push(repoName(b.repoId) + '/' + b.name);
+  }));
+  return out;
+}
+/* 文档里的仓库名/分支名/模块名统一套反引号 */
+const tick = s => '`' + mcell(s) + '`';
+/* 文档标题基名：有标题就「<标题>-上线准备」，空标题只用「上线准备」，已有的后缀不重复拼 */
+function planTitle(t){
+  const s = String(t || '').trim().replace(/-上线(准备|脚本)$/, '');
+  return s ? s + '-上线准备' : '上线准备';
+}
+/* 物料在文档里的编号：按「归属章节」分组、每组从 1 数起。
+   ★ 执行进度总览与后面三个明细章**共用这一份编号**，所以两处序号永远对得上。 */
+function numbered(arts){
+  const out = [], seq = {};
+  [2,3,4].forEach(sec => {
+    arts.filter(x => (x.ty.sec || 3) === sec).forEach(x => {
+      seq[sec] = (seq[sec] || 0) + 1;
+      out.push({x:x, sec:sec, no:sec + '.' + seq[sec]});
+    });
+  });
+  return out;
+}
+/* 物料正文在生成时逐条取（Mac 下是异步读 git），所以 buildDoc 是 async */
+async function buildDoc(sel, title, env){
+  const bs = sel.map(getB).filter(Boolean);
+  const arts = collect(sel);
+  const nums = numbered(arts);
+  const svcs = servicesOf(bs);
+  const T = planTitle(title);
+  const multiRepo = new Set(bs.map(b => b.repoId)).size > 1;
+  const L = [];
+  const p = (...a) => { a.forEach(x => L.push(x)); };
+  const SECNAME = ['', '', '二、上线脚本', '三、配置变更', '四、定时任务'];
+
+  p('# ' + T + '（' + env + '）', '');
+
+  /* ---------- 分支：按仓库分组，一条分支一行 ---------- */
+  const groups = [];
+  bs.forEach(b => {
+    let g = groups.find(x => x.repoId === b.repoId);
+    if (!g){ g = {repoId:b.repoId, list:[]}; groups.push(g); }
+    g.list.push(b);
+  });
+  if (groups.length){
+    p('### 分支', '');
+    groups.forEach((g, i) => {
+      p('#### ' + (i+1) + '. ' + mcell(repoName(g.repoId)), '');
+      g.list.forEach(b => p('- ' + tick(b.name) + (b.title ? ' — ' + mcell(b.title) : '')
+        + '（' + b.artifacts.length + ' 项物料，' + ((STATUS[b.status] || {}).t || '') + '）'));
+      p('');
+    });
+  }
+
+  /* ---------- 依赖分支：只报名字/状态/基线，物料不在这里重复列 ---------- */
+  const deps = [];
+  bs.forEach(b => (b.dependsOn || []).forEach(d => {
+    const dep = getB(d);
+    if (dep && !deps.some(x => x.id === dep.id)) deps.push(dep);
+  }));
+  if (deps.length){
+    p('### 依赖分支', '');
+    deps.forEach(dep => p('- ' + tick(repoName(dep.repoId)) + ' / ' + tick(dep.name)
+      + '（' + ((STATUS[dep.status] || {}).t || '')
+      + (dep.masterBase ? '，基线 ' + tick(dep.masterBase.slice(0, 11)) : '')
+      + '）—— 物料不重复列出'));
+    p('');
+  }
+
+  /* ---------- 执行进度总览：按章节分组的紧凑勾选清单 ---------- */
+  p('---', '');
+  p('### 执行进度总览', '');
+  if (nums.length){
+    [2,3,4].forEach(sec => {
+      const list = nums.filter(o => o.sec === sec);
+      if (!list.length) return;
+      p('**' + SECNAME[sec] + '**', '');
+      list.forEach(o => p('- [' + (o.x.a.executed ? 'x' : ' ') + '] ' + o.no
+        + '【' + mcell(o.x.ty.t) + '】' + mcell(o.x.a.name)));
+      p('');
+    });
+  } else {
+    p('> 本次所选分支都没有登记物料。', '');
+  }
+
+  /* ---------- 一、涉及服务 ---------- */
+  p('---', '');
+  p('### 一、涉及服务', '');
+  if (svcs.length){
+    p('#### 1.1 涉及模块（共 ' + svcs.length + ' 个）', '');
+    p('| 服务模块 | 说明 |', '| --- | --- |');
+    svcs.forEach(o => p('| ' + tick(o.m) + ' | 登记于 ' + o.from.map(x => tick(x)).join('、') + ' |'));
+    p('');
+  } else {
+    p('> 本次所选分支都没有登记「涉及模块」—— 在分支详情里补上、重新生成即可。', '');
+  }
+
+  /* ---------- 二/三/四、明细：作用 + 原文代码块 ---------- */
+  for (const sec of [2,3,4]) {
+    const list = nums.filter(o => o.sec === sec);
+    if (!list.length) continue;
+    p('---', '');
+    p('### ' + SECNAME[sec], '');
+    for (const o of list) {
+      const x = o.x;
+      /* 跨仓库合单才在标题尾巴上补仓库/分支，单仓库文档与手写模板保持一致 */
+      p('#### [' + (x.a.executed ? 'x' : ' ') + '] ' + o.no + '【' + x.ty.t + '】' + x.a.name
+        + (multiRepo ? ' — ' + repoName(x.b.repoId) + '/' + x.b.name : ''), '');
+      if (x.a.note) p('**作用**：' + x.a.note);
+      p('');
+      const r = await artifactContent(x.b, x.a);
+      if (r.ok){
+        p('```' + (x.ty.fence || ''), r.text, '```');
+      } else {
+        /* 读不到原文时**不要**把错误提示当正文塞进代码块 —— 用户是拿这份文档去执行的，
+           那会让人以为「（读取失败…）」就是文件内容（和复制那条是同一个「假成功」问题）。
+           改成明确的告示行，缺了什么一眼可见。 */
+        p('> ⚠️ 未取到原文：' + r.err);
+      }
+      p('');
+    }
+  }
+  return L.join('\n');
+}
+/* 生成前摊开的清单：勾选残留（上次留着的分支）最容易把别人的物料带进这份上线单 */
+function planSummary(){
+  const bs = planSelected();
+  const total = bs.reduce((n, b) => n + b.artifacts.length, 0);
+  const unexec = bs.reduce((n, b) => n + b.artifacts.filter(a => !a.executed).length, 0);
+  const repos = new Set(bs.map(b => b.repoId)).size;
+  const list = bs.map(b => '· ' + repoName(b.repoId) + ' / ' + b.name + '（' + b.artifacts.length + ' 项物料）');
+  return '将生成上线文档：' + bs.length + ' 条分支 / ' + repos + ' 个仓库 / ' + total
+    + ' 项物料（未执行 ' + unexec + '）\n\n' + list.join('\n') + '\n\n确认无误再生成。';
+}
+async function modalDoc(){
+  const p = S.ui.plan;
+  const sel = planSelected().map(b => b.id);
+  if (!sel.length){ toast('先勾选至少一条分支'); return; }
+  toast('正在读取物料内容 …');
+  const md = await buildDoc(sel, p.title, p.env);
+  openModal(`<header><h3>上线准备文档 · 预览</h3><span class="spacer"></span>
+      <button class="btn sm" data-act="close">关闭</button></header>
+    <div class="body grow"><p class="mini">结构：<b>分支</b>（按仓库分组）→ <b>依赖分支</b> → <b>执行进度总览</b>
+      （按 二/三/四 分组的勾选清单）→ <b>一、涉及服务</b> → <b>二、上线脚本</b> · <b>三、配置变更</b> · <b>四、定时任务</b>
+      （逐条「作用」+ 原文代码块）。序号两处共用，物料内容按登记的原文落进代码块，从 git 扫来的在生成时用
+      <code class="mono">git show</code> 实时读该分支的文件。</p>
+      <textarea id="docOut">${esc(md)}</textarea></div>
+    <footer><button class="btn" data-act="close">关闭</button>
+      <button class="btn" data-act="copy-doc">复制 Markdown</button>
+      <button class="btn pri" data-act="dl-doc">下载 .md</button></footer>`, true);
+}
+
+/* ---- 其它 ---- */
+function importJson(){
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.json';
+  i.onchange = () => { const f = i.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { try{ const o = JSON.parse(r.result);
+      if (!o.repos) throw 0; S = migrate(o); render(); save(); toast('导入成功'); }
+      catch(e){ toast('文件格式不对'); } };
+    r.readAsText(f); };
+  i.click();
+}
+function copy(s, tip){
+  const msg = tip || '已复制到剪贴板';
+  if (MAC){ MAC.post('copy', { text: String(s) }); toast(msg); return; }
+  if (UT){ UT.copy(String(s)); toast(msg); return; }
+  const ta = document.createElement('textarea'); ta.value = s;
+  ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast(msg); }catch(e){ toast('复制失败，请手动选'); }
+  document.body.removeChild(ta);
+}
+/* 物料「一键复制原文」。
+   ★ 走 artifactContent() 而不是直接读 DOM 里的 <pre> —— 两个理由：
+     ① 懒加载的（filePath 那类）在展开前 pre 里只有「展开时读取…」，不是原文；
+     ② pre 里的 textContent 是被 esc() 转义后还原的，而 artifactContent 给的是真字节。
+   失败时**不复制**并说明原因：绝不把「（读取失败：…）」这种提示当原文塞进剪贴板。 */
+async function copyArtifact(bid, aid){
+  const b = getB(bid);
+  const a = b && b.artifacts.find(x => x.id === aid);
+  if (!a){ toast('这条物料已经不在了'); return; }
+  const r = await artifactContent(b, a);
+  if (!r.ok){ toast('没复制：' + r.err); return; }
+  const n = r.text.split('\n').length;
+  copy(r.text, '已复制「' + a.name + '」原文 · ' + n + ' 行 / ' + r.text.length + ' 字符');
+}
+/* Mac 下 blob 下载在 WKWebView 里不管用（没有下载代理），改走原生「存储为…」面板 */
+function download(name, text){
+  if (MAC){
+    MAC.call('exportFile', { filename: name, text: text })
+      .then(r => { if (r && r.ok) toast('已保存到 ' + r.path); else if (r && r.cancel) { /* 用户取消 */ } else toast('保存失败：' + ((r && r.err) || '未知')); })
+      .catch(e => toast('保存失败：' + (e && e.message ? e.message : e)));
+    return;
+  }
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast('已下载 ' + name);
+}
+
+/* ========================= 10. 事件 ========================= */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const act = t.dataset.act, id = t.dataset.id;
+  if (act === 'nav'){ S.ui.view = t.dataset.k; S.ui.detail = null; render(); }
+  else if (act === 'open'){ S.ui.detail = id; S.ui.view = 'detail'; render(); }
+  else if (act === 'pick-repo'){
+    const on = S.ui.repoFilter === id;
+    S.ui.repoFilter = (on && t.dataset.toggle === '1') ? '' : id;
+    SelBranches.clear(); render();
+    toast(S.ui.repoFilter ? '已按仓库筛选：' + repoName(id) : '已取消仓库筛选'); }
+  else if (act === 'tab-status'){ S.ui.fStatus = t.dataset.k; SelBranches.clear(); render(); }
+  else if (act === 'sel-branch'){ t.checked ? SelBranches.add(id) : SelBranches.delete(id); render(); }
+  else if (act === 'sel-all-branch'){
+    filteredBranches().forEach(b => t.checked ? SelBranches.add(b.id) : SelBranches.delete(b.id));
+    render(); }
+  else if (act === 'st-toggle'){ toggleBranchStatus(id, t); }
+  else if (act === 'st-sel-ready'){
+    setBranchesStatus(filteredBranches().filter(b => SelBranches.has(b.id)).map(b => b.id), 'released'); }
+  else if (act === 'st-sel-ready-no'){
+    setBranchesStatus(filteredBranches().filter(b => SelBranches.has(b.id)).map(b => b.id), 'ready'); }
+  else if (act === 'del-branch'){ deleteBranches([id]); }
+  else if (act === 'del-branch-sel'){ deleteBranches(filteredBranches().filter(b => SelBranches.has(b.id)).map(b => b.id)); }
+  else if (act === 'f-type'){ S.ui.fType = t.dataset.v; render(); }
+  else if (act === 'new-branch'){ modalBranch(null); }
+  else if (act === 'edit-branch'){ modalBranch(id); }
+  else if (act === 'new-artifact'){ modalArtifact(id, null); }
+  else if (act === 'new-artifact-top'){
+    const b = scopedBranches()[0] || S.branches[0];
+    if (!b){ toast('先加分支再登记物料'); S.ui.view='branches'; render(); return; }
+    modalArtifact(b.id, null); }
+  else if (act === 'edit-artifact'){ modalArtifact(t.dataset.bid, id); }
+  else if (act === 'del-artifact'){ const b = getB(t.dataset.bid);
+    b.artifacts = b.artifacts.filter(a => a.id !== id); render(); toast('已删除'); }
+  else if (act === 'fetch-repo'){ doFetchRepo(id); }
+  else if (act === 'rescan-repo'){ rescanRepo(id); }
+  else if (act === 'edit-repo'){ modalRepo(id); }
+  else if (act === 'save-repo'){ saveRepo(id); }
+  else if (act === 'co-branch'){ doCheckout(id); }
+  else if (act === 'fetch-all'){ doFetchAll(); }
+  else if (act === 'pick-local-repo'){ pickLocalRepo(); }
+  else if (act === 'add-local-repo'){ addLocalRepoMock(); }
+  else if (act === 'new-repo'){ modalNewRepo(); }
+  else if (act === 'pick-parent'){ const p = await pickDir();
+    if (p){ const el = document.getElementById('nr-parent'); if (el) el.value = p; } }
+  else if (act === 'pick-repo-path'){ const p = await pickDir();
+    if (p){ const el = document.getElementById('rp-path'); if (el) el.value = p; } }
+  else if (act === 'save-new-repo'){ saveNewRepo(); }
+  else if (act === 'scan-root'){ modalScan(); }
+  else if (act === 'git-import'){ gitImport(); }
+  else if (act === 'del-repo'){
+    const r = getRepo(id); if (!r) return;
+    const n = S.branches.filter(b=>b.repoId===id).length;
+    if (!confirm('移除仓库「' + r.name + '」？' + (n ? '它有 ' + n + ' 条分支会一起移除。' : '')
+      + '\n\n（只从台账里移除，不动磁盘上的仓库）')) return;
+    S.repos = S.repos.filter(x => x.id !== id);
+    S.branches = S.branches.filter(b => b.repoId !== id);
+    if (S.ui.repoFilter === id) S.ui.repoFilter = '';
+    render(); toast('已移除'); }
+  else if (act === 'open-repo'){ const r = getRepo(id); if (r && r.path) Git.openPath(r.path); }
+  else if (act === 'open-dir'){ Git.openDataDir(); }
+  else if (act === 'check-update'){ doCheckUpdate(); }
+  else if (act === 'open-releases'){ Git.openURL(GH_RELEASES); }
+  else if (act === 'save-root'){ const el = document.getElementById('cfgRoot');
+    CFG.root = el.value.trim(); saveConfig(); render(); toast('根目录已保存'); }
+  else if (act === 'pick-root'){ const p = rootPath(await pickDir());   // 桥返回的是对象，只取 .path
+    if (p){ CFG.root = p; saveConfig(); render(); toast('已选 ' + p); }
+    else if (!MAC && !UT) toast('浏览器模式不支持系统目录选择'); }
+  else if (act === 'new-type'){ modalType(null); }
+  else if (act === 'edit-type'){ modalType(id); }
+  else if (act === 'save-type'){ saveType(t.dataset.id || ''); }
+  else if (act === 'del-type'){ delType(id); }
+  else if (act === 'move-type'){ moveType(id, t.dataset.dir); }
+  else if (act === 'gen-doc'){ if (confirm(planSummary())) modalDoc(); }
+  else if (act === 'copy-doc'){ copy(document.getElementById('docOut').value, '已复制 Markdown'); }
+  else if (act === 'copy-art'){ copyArtifact(t.dataset.bid, t.dataset.aid); }
+  else if (act === 'dl-doc'){ download(planTitle(S.ui.plan.title) + '.md', document.getElementById('docOut').value); }
+  else if (act === 'export-json'){ download('分支看板.json', JSON.stringify(S, null, 2)); }
+  else if (act === 'import-json'){ importJson(); }
+  else if (act === 'load-demo'){
+    if (S.repos.length || S.branches.length){
+      if (!confirm('载入示例数据会覆盖当前台账，确定吗？')) return;
+    }
+    S = seedState(); render(); toast('已载入示例数据'); }
+  else if (act === 'clear-all'){
+    if (!confirm('清空全部台账？只保留一个空骨架（物料类型保留）。')) return;
+    const td = S.typeDefs;
+    S = emptyState(); S.typeDefs = td; render(); toast('已清空'); }
+  else if (act === 'close'){ closeModal(); }
+  else if (act === 'save-branch'){ saveBranch(t.dataset.id); }
+  /* 依赖分支选择器：点行 = 勾/取消，点 chip 上的 × = 移除。只重绘选择器，不动整个弹窗 */
+  else if (act === 'dep-toggle'){ const id = t.dataset.id;
+    depPick = depPick.includes(id) ? depPick.filter(x => x !== id) : depPick.concat([id]); depDraw(); }
+  else if (act === 'dep-rm'){ depPick = depPick.filter(x => x !== t.dataset.id); depDraw(); }
+  else if (act === 'save-artifact'){ saveArtifact(t.dataset.bid, t.dataset.id); }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  const t = el.closest('[data-act]');
+  const act = t ? t.dataset.act : '';
+  if (act === 'toggle-art'){ const b = getB(t.dataset.bid);
+    const a = b && b.artifacts.find(x => x.id === t.dataset.id);
+    if (a){ a.executed = t.checked; render(); } }
+  else if (act === 'plan-sel'){ const p = S.ui.plan, id = t.dataset.id;
+    p.sel = t.checked ? [...new Set([...p.sel, id])] : p.sel.filter(x => x !== id); render(); }
+  else if (act === 'f-unexec'){ S.ui.onlyUnexec = t.checked; render(); }
+  else if (el.id === 'repoFilter'){ S.ui.repoFilter = el.value; SelBranches.clear(); render(); }
+  else if (el.id === 'fRepo'){ S.ui.repoFilter = el.value; SelBranches.clear(); render(); }
+  else if (el.id === 'p-env'){ S.ui.plan.env = el.value; save(); }
+});
+/* ★ IME（中文/日文输入法）组字保护 —— 搜索框专用。
+   症状：在「分支台账」搜索框里打中文，拼音会连同候选字一起被填进框里
+        （实测打出来是 ggogongonggong'dgong'dagong'dan工单）。
+   根因：这个框每敲一个键就 render()，而 render() 会重建整块 #view 的 innerHTML
+        —— 正在组字的那个 <input> 被换成了一个**新元素**，
+        输入法的组字上下文随之断开：已经"拼"出来但还没上屏的拼音，
+        就作为普通文本留在了新框里，然后和后续输入的又叠一遍。
+   修法：组字期间只记状态、不重绘；等 compositionend 再重绘一次。
+        用 capture 阶段监听，确保先于别处拿到这两个事件。 */
+let _composing = false;                      // 仅对 #q 有意义
+document.addEventListener('compositionstart', e => {
+  if (e.target && e.target.id === 'q') _composing = true;
+}, true);
+document.addEventListener('compositionend', e => {
+  if (!e.target || e.target.id !== 'q') return;
+  _composing = false;
+  S.ui.q = e.target.value;
+  render();
+  const q = document.getElementById('q');
+  if (q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}, true);
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'q'){
+    S.ui.q = t.value;
+    /* 组字中途**绝不能重绘**（重绘 = 换掉那个 <input>，拼音就落到框里了）。
+       _composing 是自己跟的 compositionstart/end；t.isComposing 兜底那些
+       composition 事件不完整的输入法。 */
+    if (_composing || t.isComposing) return;
+    render();
+    const q = document.getElementById('q');
+    if (q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  } else if (t.id === 'depQ'){ if (!t.isComposing) depDraw(); }
+  else if (t.id === 'p-title'){ S.ui.plan.title = t.value; saveSoon(); }
+  else if (t.id === 't-c'){ const c2 = document.getElementById('t-c2'); if (c2) c2.value = t.value; }
+});
+window.addEventListener('resize', () => moveSlide(true, S.ui.view === 'detail' ? 'branches' : S.ui.view));
+
+/* ========================= 11. uTools 入口 ========================= */
+if (UT && UT.onEnter) UT.onEnter(info => {
+  const code = info && info.code, payload = info && info.payload;
+  const pick = () => S.branches.find(x => x.status !== 'released') || S.branches[0];
+  if (code === 'reg-sel' && payload){
+    const b = pick(); if (!b){ S.ui.view = 'repos'; render(); toast('先扫描出分支，再登记物料'); return; }
+    S.ui.view = 'detail'; S.ui.detail = b.id; render();
+    setTimeout(() => modalArtifact(b.id, null, String(payload)), 80); return;
+  }
+  if (code === 'reg'){
+    const b = pick(); if (b){ S.ui.view = 'detail'; S.ui.detail = b.id; render();
+      setTimeout(() => modalArtifact(b.id, null, ''), 80); } else { S.ui.view = 'branches'; render(); } return;
+  }
+  if (code === 'doc'){ S.ui.view = 'release'; render(); setTimeout(modalDoc, 80); return; }
+  if (code === 'repo'){ S.ui.view = 'repos'; render(); return; }
+  render();
+});
+
+/* ========================= 12. 启动 ========================= */
+/* 告诉外壳「页面起来了」。自检 / --verify 轮询这个旗子，决定什么时候能问页面要数据 ——
+   启动数据改成回桥现读之后，didFinish 那一刻页面可能还没读完。 */
+function bootDone(){
+  window.__BOOT_DONE = true;
+}
+/* Mac 形态：启动数据回桥现读（为什么不再用注入的快照，见第 3 节开头）。
+   读到了才 render；读不到就禁止一切保存，避免拿空壳把库覆盖掉。 */
+async function bootMac(){
+  let st = null, cf = null;
+  try{
+    const r = await Promise.all([ MAC.call('loadState', {}), MAC.call('loadConfig', {}) ]);
+    st = r[0]; cf = r[1];
+  }catch(e){ st = null; }
+  if (!st || !Array.isArray(st.repos)){
+    _bootFailed = true;
+    S = emptyState();
+    render();                                   // save() 已被 _bootFailed 拦住
+    toast('读取台账失败，已禁止自动保存以防覆盖数据 —— 请重启 App');
+    bootDone();
+    return;
+  }
+  S = migrate(st);
+  if (cf && typeof cf === 'object') CFG = cf;
+  fixRoot();
+  render(false);          // 刚从库里读出来，写回去是空转，还会盖掉并发写入
+  bootDone();
+}
+(function boot(){
+  const vb = document.getElementById('verBadge');
+  if (vb) vb.textContent = MAC ? 'v2 · Mac' : UT ? 'v2' : 'v2 · 浏览器预览';
+  /* Mac / uTools 形态下页脚留空（原来是「改动自动落盘 · 只读 git / 不 commit / 不 push」，
+     2026-10-14 用户要求一起去掉）。浏览器预览那句说的是完全不同的意思（数据是假的），保留。 */
+  document.getElementById('sideFoot').innerHTML = (MAC || UT)
+    ? ''
+    : '浏览器预览 · 数据存本地<br>git 动作模拟';
+  if (MAC){ bootMac(); return; }
+  fixRoot(); render();
+  bootDone();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+name: Release
+
+# 推送 v* 形式的标签时，自动在 GitHub 的 macOS 机器上编译、打包并发布 Release。
+# 用法：git tag v0.3.1 && git push origin v0.3.1
+# 也支持在 Actions 页面手动触发（演练用，会用 build.sh 里的 VERSION）。
+on:
+  push:
+    tags:
+      - 'v*'
+  # 手动触发（演练用）：填一个版本号即可，会创建对应的 v* 标签
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（去掉前缀 v），例如 0.3.1'
+        required: true
+        default: '0.3.0'
+
+# 发布 Release 需要写权限。若仓库设置里 Actions 权限被改成只读，这里会失败，
+# 需在 Settings → Actions → General → Workflow permissions 选 "Read and write"。
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: 编译并打包 DMG / ZIP
+    runs-on: macos-14          # Apple Silicon；产物为 arm64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 环境信息
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: 确定版本号
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="${{ inputs.version }}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "版本号：$V"
+
+      - name: 确定标签名
+        id: tag
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=v${{ steps.ver.outputs.version }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 编译 + 打 DMG / ZIP
+        run: ./package.sh "${{ steps.ver.outputs.version }}"
+
+      - name: 校验产物
+        run: |
+          ls -lh dist/
+          echo "--- SHA256 ---"
+          cat dist/SHA256SUMS.txt
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: v${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          body: |
+            ## 分支看板 v${{ steps.ver.outputs.version }}
+
+            原生 Mac App（Swift + WKWebView + 系统 SQLite），单文件 `.app`，零第三方依赖。
+
+            ### 安装
+            1. 下载 `分支看板-*.dmg`，双击挂载
+            2. 把 `BranchDeck.app` 拖进「应用程序」
+            3. 首次打开若提示「无法验证开发者」（本 App 未做 Apple 签名）：
+               在「应用程序」里右键点它 →「打开」→ 再点一次「打开」；
+               或执行一次
+               `xattr -dr com.apple.quarantine /Applications/BranchDeck.app`
+
+            ### 卸载
+            把 App 拖进废纸篓；台账数据另存于
+            `~/Library/Application Support/BranchDeck/`，要彻底清干净就一并删除。
+
+            ### 校验
+            安装包的 SHA256 见随附的 `SHA256SUMS.txt`。
+          files: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

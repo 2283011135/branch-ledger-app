@@ -1,0 +1,29 @@
+# ---- 构建产物（用 GitHub Release 分发安装包，不入库）----
+dist/
+*.dmg
+*.zip
+
+# ---- macOS ----
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# ---- Xcode / Swift ----
+.build/
+.build/**
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+
+# ---- 临时 ----
+*.log
+*.tmp
+
+# ---- 本地工作区记忆 / AI 协作者日志（含个人使用记录，不入库）----
+.workbuddy/
