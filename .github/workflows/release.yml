@@ -23,7 +23,8 @@ permissions:
 jobs:
   build:
     name: 编译并打包 DMG / ZIP
-    runs-on: macos-14          # Apple Silicon；产物为 arm64
+    # macOS 15 = Apple Silicon，产物仍是 arm64；macos-14 在本账户上会被立即取消（配置不受支持）
+    runs-on: macos-15
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
