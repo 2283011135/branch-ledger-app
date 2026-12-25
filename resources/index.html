@@ -799,7 +799,8 @@ const Git = MAC ? {
   scanAll: root => MockRepo.scan,
   scanRepo: p => MockRepo.scan.find(r => r.path === p) || {name:splitPath(p).base, path:p, isRepo:true, main:'master', current:'master', branches:[]},
   scanBranch: (p, b) => {
-    for (const r of MockRepo.scan) { const x = r.branches.find(y => y.name === b); if (x) return x; }
+    for (const r of MockRepo.scan) { const x = r.branches.find(y => y.name === b);
+      if (x) return Object.assign({ changedPaths: (x.artifacts || []).map(a => a.path).filter(Boolean) }, x); }
     return null;
   },
   fetch: p => ({ ok:true, err:'', out:'', remoteCount: (S.repos.find(r=>r.path===p)||{}).remoteCount || 0, current:'' }),
@@ -1030,12 +1031,12 @@ async function doCheckout(bid){
       return { ok:false, dirty: !!res.dirty, err: res.err };
     }
     const sc = await Git.scanBranch(r.path, b.name);
-    let added = 0;
+    let addedMods = [];
     if (sc){
       b.masterBase = sc.baseline || b.masterBase;
       b.masterBaseHow = sc.baselineHow || b.masterBaseHow;
       b.lastCommitAt = sc.lastCommitAt || b.lastCommitAt;
-      added = ingestArtifacts(b, sc.artifacts);
+      addedMods = applyBranchModules(b, sc.changedPaths);
     }
     b.lastFetchAt = nowStr();
     r.current = res.current || b.name;
@@ -1044,14 +1045,24 @@ async function doCheckout(bid){
     const p = res.pull || {};
     const pullMsg = p.skipped ? '（该分支无上游，跳过 pull）'
       : (p.ok ? '（含 pull）' : '（pull 未完成：' + gitErr(p.err) + '）');
-    toast(b.name + ' 已检出并重扫' + pullMsg + (added ? '，新识别 ' + added + ' 条物料' : ''));
-    return { ok:true, added: added, pull: p };
+    toast(b.name + ' 已检出并重扫' + pullMsg
+      + (addedMods.length ? '，涉及模块补齐 ' + addedMods.length + ' 个：' + addedMods.join('、') : '，涉及模块无新增'));
+    return { ok:true, addedModules: addedMods, pull: p };
   } catch(e){
     Busy.key = null; render();
     const msg = gitErr(e && e.message);
     toast('检出失败：' + msg);
     return { ok:false, err: msg };
   }
+}
+/* 拉取后只补「涉及模块」：本分支改动的路径映射成模块并去重，不自动登记物料 */
+function applyBranchModules(br, paths){
+  const added = [];
+  (paths || []).forEach(p => {
+    const mod = moduleOfPath(p);
+    if (mod && br.modules.indexOf(mod) < 0 && added.indexOf(mod) < 0){ br.modules.push(mod); added.push(mod); }
+  });
+  return added;
 }
 /* 把扫描出来的文件并进分支的物料表（只记路径，内容在生成文档时实时读） */
 function ingestArtifacts(br, arts){
@@ -1074,7 +1085,8 @@ function moduleOfPath(p){
   const seg = String(p || '').split('/');
   if (seg.length < 2) return '';
   const top = seg[0];
-  if (/^(docs|design|sql|data|scripts|\.github)$/.test(top)) return '';
+  if (top.charAt(0) === '.') return '';
+  if (/^(docs|design|sql|data|scripts|logs|tmp|node_modules|target|dist|build)$/.test(top)) return '';
   if (/^[a-z][a-z0-9-]*-(biz|api)$/.test(top)) return seg[1] || '';
   if (top === 'ops') return seg[2] || seg[1] || '';
   return top;
@@ -1781,7 +1793,7 @@ VIEWS.settings = function(){
     <h2 class="sec" style="margin:0 0 8px">关于</h2>
     <p class="mini" style="margin:0">分支看板 v2 · 台账数据在本机自动落盘。
       拉取 = <code class="mono">git fetch --all --prune</code>；检出 = <code class="mono">git checkout &lt;branch&gt; &amp;&amp; git pull --ff-only</code>，
-      随后自动重算 master 基线并重扫物料。只做只读探针 + fetch/checkout/pull，从不 commit / push。</p>
+      随后自动重算 master 基线，并把本分支改动的模块补进「涉及模块」（不自动登记物料）。只做只读探针 + fetch/checkout/pull，从不 commit / push。</p>
   </div>`;
 };
 

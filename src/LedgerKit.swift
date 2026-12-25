@@ -386,15 +386,14 @@ enum Git {
             || l.hasSuffix(".bpmn") || l.hasSuffix(".bpmn20.xml")
     }
 
-    /// 基线 → 分支 的改动里筛出可能是上线物料的文件。
-    /// 用 -z（NUL 分隔）：路径含空格 / 中文 / 特殊字符都不会被引号或转义破坏。
-    static func scanArtifacts(_ repo: String, base: String, branch: String) -> [[String: Any]] {
+    /// 基线 → 分支的改动清单（全类型文件，跳过构建产物目录），供涉及模块与物料共用
+    private static func diffEntries(_ repo: String, base: String, branch: String) -> [(String, String)] {
         guard !base.isEmpty else { return [] }
         let r = run(repo, ["diff", "--name-status", "-z", base, branch])
         guard r.ok else { return [] }
         var parts = r.out.components(separatedBy: "\0")
         if parts.last == "" { parts.removeLast() }
-        var out: [[String: Any]] = []
+        var out: [(String, String)] = []
         var i = 0
         while i < parts.count {
             let st = parts[i]; i += 1
@@ -412,10 +411,21 @@ enum Git {
             if path.isEmpty { continue }
             let s = "/" + path
             if skipSegments.contains(where: { s.contains($0) }) { continue }
-            if !isArtifactPath(path) { continue }
-            out.append(["path": path, "status": kind, "type": fileType(path)])
+            out.append((kind, path))
         }
         return out
+    }
+
+    /// 本分支改动的全部文件路径：只用于补「涉及模块」，不据此登记物料
+    static func scanChangedPaths(_ repo: String, base: String, branch: String) -> [String] {
+        return diffEntries(repo, base: base, branch: branch).map { $0.1 }
+    }
+
+    /// 基线 → 分支的改动里筛出可能是上线物料的文件。
+    static func scanArtifacts(_ repo: String, base: String, branch: String) -> [[String: Any]] {
+        return diffEntries(repo, base: base, branch: branch)
+            .filter { isArtifactPath($0.1) }
+            .map { ["path": $0.1, "status": $0.0, "type": fileType($0.1)] }
     }
 
     static func scanBranch(_ repo: String, _ branch: String) -> [String: Any] {
@@ -426,6 +436,7 @@ enum Git {
                 "subject": hd["subject"] ?? "", "hash": hd["hash"] ?? "",
                 "baseline": bl["base"] ?? "", "baselineHow": bl["how"] ?? "",
                 "baselineFull": bl["full"] ?? "",
+                "changedPaths": scanChangedPaths(repo, base: bl["base"] ?? "", branch: branch),
                 "artifacts": scanArtifacts(repo, base: bl["base"] ?? "", branch: branch)]
     }
 
@@ -440,6 +451,7 @@ enum Git {
                        "subject": b["subject"] ?? "",
                        "baseline": bl["base"] ?? "", "baselineHow": bl["how"] ?? "",
                        "baselineFull": bl["full"] ?? "",
+                       "changedPaths": scanChangedPaths(repoPath, base: bl["base"] ?? "", branch: name),
                        "artifacts": scanArtifacts(repoPath, base: bl["base"] ?? "", branch: name)])
         }
         return ["name": (repoPath as NSString).lastPathComponent, "path": repoPath, "isRepo": true,

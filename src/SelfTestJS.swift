@@ -569,9 +569,9 @@ enum SelfTestJS {
         modalBranch('__dp_b1__');
         const box = dList();
         ck(box && box.clientHeight <= 195 && box.scrollHeight > box.clientHeight + 40
-           && dRows().length === 45,
+           && dRows().length === S.branches.length - 1,
            '分支多时列表内部滚动（高度封顶 190，不撑破弹窗）',
-           '45 条 → 可视 ' + (box ? box.clientHeight : 0) + 'px / 内容 ' + (box ? box.scrollHeight : 0) + 'px');
+           dRows().length + ' 条 → 可视 ' + (box ? box.clientHeight : 0) + 'px / 内容 ' + (box ? box.scrollHeight : 0) + 'px');
         S.branches = S.branches.filter(x => x.id.indexOf('__dp_x') !== 0);
         closeModal();
         S.branches = S.branches.filter(x => x.id.indexOf('__dp_b') !== 0);
@@ -602,6 +602,25 @@ enum SelfTestJS {
         S.repos = S.repos.filter(x => x.id.indexOf('__nr_r') !== 0);
         S.ui.repoFilter = fb.f; S.ui.view = fb.v; S.ui.detail = fb.d;
         render();
+      }
+
+      // 9n 拉取只补齐本分支改动的涉及模块，不自动登记物料
+      //    ★ 2026-12-25 用户要求：拉取别把本地配置等改动当物料，只把本分支改动模块补进「涉及模块」。
+      {
+        const fb4 = { id: '__am_b__', repoId: '__am_r__', name: 'dev-x', title: '', owner: '',
+          status: 'ready', env: 'UAT', masterBase: '', masterBaseHow: '', lastCommitAt: '',
+          releasedAt: '', lastFetchAt: '', modules: ['order'], dependsOn: [], commits: [],
+          notes: '', artifacts: [] };
+        const got = applyBranchModules(fb4, ['demo-order-biz/order/A.java', 'demo-order-biz/coupon/B.java',
+          'demo-api/coupon/C.java', 'server/src/D.java', 'ops/job/nacos/x.yml',
+          'docs/a.md', '.idea/workspace.xml', 'pom.xml', 'logs/app.log']);
+        ck(got.join(',') === 'coupon,server,nacos',
+           '只补本分支改动的模块：已成的不重复、聚合目录取二级、文档/隐藏目录不算',
+           '新增 → [' + got.join(',') + ']');
+        ck(fb4.artifacts.length === 0, '补模块不产生物料', 'artifacts=' + fb4.artifacts.length);
+        const again = applyBranchModules(fb4, ['demo-order-biz/coupon/B.java', 'server/src/D.java']);
+        ck(again.length === 0 && fb4.modules.join(',') === 'order,coupon,server,nacos',
+           '同一模块重复拉取不会重复追加', '第二次新增 [' + again.join(',') + '] · modules=' + fb4.modules.join(','));
       }
 
       // ── 10 真实拉取（走后台串行队列，界面不冻）

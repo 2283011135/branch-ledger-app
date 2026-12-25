@@ -165,7 +165,7 @@ BRANCH_LEDGER_DB=/tmp/try.db BL_ROOT=~/code $BIN --selftest
 `--selftest` 默认写到 `/tmp/branchledger-selftest.db`，**不会动你的真实台账**
 （显式传 `BRANCH_LEDGER_DB` 时以你给的为准）。
 
-自检覆盖（共 172 项）：SQLite 多值字段往返、真实 git 基线对拍（merge 第二父）、
+自检覆盖（共 180 项）：SQLite 多值字段往返、真实 git 基线对拍（merge 第二父）、
 跨仓库同名分支按 `repoId` 隔离、扫描根目录 → 勾选导入、三态页签各自计数、
 按仓库筛选、侧栏全局筛选下拉与总览卡片联动（走真实 DOM 事件）、
 列表页**状态开关**（`role=switch`，单条 + 批量）—— 含三态映射（待上线→已上线 / 已上线→待上线 /

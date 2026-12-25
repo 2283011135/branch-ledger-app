@@ -986,6 +986,9 @@ final class LedgerApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             guard let first = arts.first,
                   let fp = (first["path"] as? String) ?? (first["filePath"] as? String) else { continue }
             check(true, "scanBranch 带出物料", "\(name) → \(arts.count) 条，首条 \(fp)")
+            let chg = (sc["changedPaths"] as? [String]) ?? []
+            check(chg.contains(fp) && chg.count >= arts.count, "changedPaths 含本分支全部改动路径（物料文件在内）",
+                  "\(chg.count) 条改动 / \(arts.count) 条物料")
             let txt = Git.readRepoFile(repo, fp, name)
             check(!txt.isEmpty, "readRepoFile（git show）读回分支上的文件", "\(txt.count) 字符")
             scanChecked = true
