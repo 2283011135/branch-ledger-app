@@ -604,23 +604,30 @@ enum SelfTestJS {
         render();
       }
 
-      // 9n 拉取只补齐本分支改动的涉及模块，不自动登记物料
-      //    ★ 2026-12-25 用户要求：拉取别把本地配置等改动当物料，只把本分支改动模块补进「涉及模块」。
+      // 9n 拉取只补齐本分支改动的涉及模块（模块名来自 pom artifactId），不自动登记物料
+      //    ★ 2026-12-25 用户要求：拉取别把本地配置等改动当物料，只把本分支改动模块补进「涉及模块」；
+      //      同日再修：模块不能拿顶层目录名（会出 portal-ops），要按最近 pom.xml 的 artifactId。
       {
         const fb4 = { id: '__am_b__', repoId: '__am_r__', name: 'dev-x', title: '', owner: '',
           status: 'ready', env: 'UAT', masterBase: '', masterBaseHow: '', lastCommitAt: '',
           releasedAt: '', lastFetchAt: '', modules: ['order'], dependsOn: [], commits: [],
           notes: '', artifacts: [] };
-        const got = applyBranchModules(fb4, ['demo-order-biz/order/A.java', 'demo-order-biz/coupon/B.java',
-          'demo-api/coupon/C.java', 'server/src/D.java', 'ops/job/nacos/x.yml',
-          'docs/a.md', '.idea/workspace.xml', 'pom.xml', 'logs/app.log']);
-        ck(got.join(',') === 'coupon,server,nacos',
-           '只补本分支改动的模块：已成的不重复、聚合目录取二级、文档/隐藏目录不算',
-           '新增 → [' + got.join(',') + ']');
+        const got = applyBranchModules(fb4, ['coupon', 'coupon', '', '  nacos ', 'coupon']);
+        ck(got.join(',') === 'coupon,nacos' && fb4.modules.join(',') === 'coupon,nacos',
+           '涉及模块按本次改动重写：去重、去空名、旧的不实模块被清掉',
+           '新增 → [' + got.join(',') + '] · modules → ' + fb4.modules.join(','));
         ck(fb4.artifacts.length === 0, '补模块不产生物料', 'artifacts=' + fb4.artifacts.length);
-        const again = applyBranchModules(fb4, ['demo-order-biz/coupon/B.java', 'server/src/D.java']);
-        ck(again.length === 0 && fb4.modules.join(',') === 'order,coupon,server,nacos',
+        const again = applyBranchModules(fb4, ['coupon', 'nacos']);
+        ck(again.length === 0 && fb4.modules.join(',') === 'coupon,nacos',
            '同一模块重复拉取不会重复追加', '第二次新增 [' + again.join(',') + '] · modules=' + fb4.modules.join(','));
+        const keep = applyBranchModules(fb4, []);
+        ck(keep.length === 0 && fb4.modules.join(',') === 'coupon,nacos',
+           '本次没算出模块时不把已有涉及模块清空', 'modules=' + fb4.modules.join(','));
+        const fb5 = { modules: [], artifacts: [] };
+        ingestArtifacts(fb5, [{ path: 'portal-ops/portal-admin/portal-admin-service/src/A.java',
+          module: 'portal-admin-service', status: 'M', type: 'other' }]);
+        ck(fb5.modules.join(',') === 'portal-admin-service' && fb5.artifacts[0].filePath.indexOf('portal-ops') === 0,
+           '物料入库用 pom artifactId 当模块（不拿顶层目录 portal-ops）', 'modules=' + fb5.modules.join(','));
       }
 
       // ── 10 真实拉取（走后台串行队列，界面不冻）

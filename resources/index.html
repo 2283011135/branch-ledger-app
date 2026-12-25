@@ -1032,11 +1032,12 @@ async function doCheckout(bid){
     }
     const sc = await Git.scanBranch(r.path, b.name);
     let addedMods = [];
+    const cm = (sc && sc.changedModules) || [];
     if (sc){
       b.masterBase = sc.baseline || b.masterBase;
       b.masterBaseHow = sc.baselineHow || b.masterBaseHow;
       b.lastCommitAt = sc.lastCommitAt || b.lastCommitAt;
-      addedMods = applyBranchModules(b, sc.changedPaths);
+      addedMods = applyBranchModules(b, cm);
     }
     b.lastFetchAt = nowStr();
     r.current = res.current || b.name;
@@ -1046,8 +1047,9 @@ async function doCheckout(bid){
     const pullMsg = p.skipped ? '（该分支无上游，跳过 pull）'
       : (p.ok ? '（含 pull）' : '（pull 未完成：' + gitErr(p.err) + '）');
     toast(b.name + ' 已检出并重扫' + pullMsg
-      + (addedMods.length ? '，涉及模块补齐 ' + addedMods.length + ' 个：' + addedMods.join('、') : '，涉及模块无新增'));
-    return { ok:true, addedModules: addedMods, pull: p };
+      + (cm.length ? '，涉及模块 ' + cm.length + ' 个' + (addedMods.length ? '（新增 ' + addedMods.join('、') + '）' : '')
+                    : '，涉及模块无变化'));
+    return { ok:true, addedModules: addedMods, modules: cm, pull: p };
   } catch(e){
     Busy.key = null; render();
     const msg = gitErr(e && e.message);
@@ -1055,20 +1057,23 @@ async function doCheckout(bid){
     return { ok:false, err: msg };
   }
 }
-/* 拉取后只补「涉及模块」：本分支改动的路径映射成模块并去重，不自动登记物料 */
-function applyBranchModules(br, paths){
-  const added = [];
-  (paths || []).forEach(p => {
-    const mod = moduleOfPath(p);
-    if (mod && br.modules.indexOf(mod) < 0 && added.indexOf(mod) < 0){ br.modules.push(mod); added.push(mod); }
+/* 用本分支实际改动的模块（pom artifactId）重写「涉及模块」；本次没有命中模块则保持原样 */
+function applyBranchModules(br, mods){
+  const list = [];
+  (mods || []).forEach(m => {
+    const mod = String(m || '').trim();
+    if (mod && list.indexOf(mod) < 0) list.push(mod);
   });
-  return added;
+  if (!list.length) return [];
+  const before = br.modules || [];
+  br.modules = list;
+  return list.filter(m => before.indexOf(m) < 0);
 }
 /* 把扫描出来的文件并进分支的物料表（只记路径，内容在生成文档时实时读） */
 function ingestArtifacts(br, arts){
   let n = 0;
   (arts || []).forEach(a => {
-    const mod = moduleOfPath(a.path);
+    const mod = a.module || moduleOfPath(a.path);
     if (mod && br.modules.indexOf(mod) < 0) br.modules.push(mod);
     if (br.artifacts.some(x => x.filePath === a.path)) return;
     br.artifacts.push({

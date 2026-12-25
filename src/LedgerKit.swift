@@ -356,14 +356,17 @@ enum Git {
     static func baselineOf(_ repo: String, _ branch: String) -> [String: String] {
         let main = mainRef(repo)
         guard !main.isEmpty else { return ["base": "", "main": "", "how": "", "full": ""] }
+        let branchMerged = isAncestor(repo, branch, main)
         let raw = text(repo, ["log", "--merges", "--first-parent", "--max-count=12", "--format=%H %P", branch])
         for line in raw.split(separator: "\n") {
             let parts = line.split(separator: " ")
-            if parts.count >= 3 {
-                let p2 = String(parts[2])
-                if isAncestor(repo, p2, main) {
-                    return ["base": String(p2.prefix(11)), "main": main, "how": "merge-snapshot", "full": p2]
-                }
+            guard parts.count >= 3 else { continue }
+            let merge = String(parts[0])
+            let p2 = String(parts[2])
+            // 分支从主干尖端切出时，会扫到主干自己的 merge 提交；它的第二父只是主干上的另一个点，跳过
+            if !branchMerged && isAncestor(repo, merge, main) { continue }
+            if isAncestor(repo, p2, main) {
+                return ["base": String(p2.prefix(11)), "main": main, "how": "merge-snapshot", "full": p2]
             }
         }
         let mb = text(repo, ["merge-base", main, branch])
@@ -428,16 +431,108 @@ enum Git {
             .map { ["path": $0.1, "status": $0.0, "type": fileType($0.1)] }
     }
 
-    static func scanBranch(_ repo: String, _ branch: String) -> [String: Any] {
+    /// 解析 pom 项目自身 artifactId 的 XML 代理：只认 <project> 直接子节点，避开 parent / 插件同名标签
+    private final class PomArtifactDelegate: NSObject, XMLParserDelegate {
+        var depth = 0
+        var capturing = false
+        var value = ""
+        var done = false
+        /// 进入标签：深度 2 的 artifactId 即项目自身的
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
+                    qualifiedName qName: String?, attributes attrs: [String: String] = [:]) {
+            depth += 1
+            if !done && depth == 2 && (name == "artifactId" || name.hasSuffix(":artifactId")) { capturing = true }
+        }
+        /// 收集文本内容
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if capturing { value += string }
+        }
+        /// 读完项目 artifactId 立即停止
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName qName: String?) {
+            if capturing { capturing = false; done = true; parser.abortParsing() }
+            depth -= 1
+        }
+    }
+
+    /// 模块名索引：改动路径 → 最近祖先 pom.xml 的 artifactId（按分支缓存目录与解析结果）
+    private struct PomIndex {
+        let repo: String
+        let branch: String
+        var pomDirs: Set<String>
+        var cache: [String: String]
+
+        /// 一次列出分支上所有模块 pom 所在目录
+        init(repo: String, branch: String) {
+            self.repo = repo
+            self.branch = branch
+            let raw = text(repo, ["ls-tree", "-r", "--name-only", branch])
+            var dirs = Set<String>()
+            for line in raw.split(separator: "\n") {
+                let s = String(line)
+                if s.hasSuffix("/pom.xml") { dirs.insert(String(s.dropLast(8))) }
+            }
+            pomDirs = dirs
+            cache = [:]
+        }
+
+        /// 路径所属模块：向上找最近的 pom 目录取 artifactId；根目录 pom 与无 pom 路径不算模块
+        mutating func module(forPath path: String) -> String {
+            var dir = (path as NSString).deletingLastPathComponent
+            while !dir.isEmpty {
+                if pomDirs.contains(dir) {
+                    if let hit = cache[dir] { return hit }
+                    let xml = text(repo, ["show", "\(branch):\(dir)/pom.xml"])
+                    let m = PomIndex.parseArtifactId(xml)
+                    cache[dir] = m
+                    return m
+                }
+                dir = (dir as NSString).deletingLastPathComponent
+            }
+            return ""
+        }
+
+        /// 解析项目自身 artifactId，解析失败给空串（不拿父 pom 或插件的 artifactId 顶替）
+        static func parseArtifactId(_ xml: String) -> String {
+            guard let data = xml.data(using: .utf8) else { return "" }
+            let parser = XMLParser(data: data)
+            let d = PomArtifactDelegate()
+            parser.delegate = d
+            parser.parse()
+            return d.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// 单条分支的 diff 扫描：基线、全类型改动路径、涉及模块（pom artifactId）、物料（带 module）
+    private static func diffScan(_ repo: String, branch: String) -> [String: Any] {
         let bl = baselineOf(repo, branch)
+        let base = bl["base"] ?? ""
+        let paths = scanChangedPaths(repo, base: base, branch: branch)
+        var idx = PomIndex(repo: repo, branch: branch)
+        var mods: [String] = []
+        for p in paths {
+            let m = idx.module(forPath: p)
+            if !m.isEmpty && !mods.contains(m) { mods.append(m) }
+        }
+        var arts: [[String: Any]] = []
+        for a in scanArtifacts(repo, base: base, branch: branch) {
+            var x = a
+            x["module"] = idx.module(forPath: (a["path"] as? String) ?? "")
+            arts.append(x)
+        }
+        return ["baseline": bl, "paths": paths, "modules": mods, "artifacts": arts]
+    }
+
+    static func scanBranch(_ repo: String, _ branch: String) -> [String: Any] {
+        let d = diffScan(repo, branch: branch)
+        let bl = (d["baseline"] as? [String: String]) ?? [:]
         let hd = headOf(repo, branch)
         return ["name": branch,
                 "lastCommitAt": hd["date"] ?? "", "author": hd["author"] ?? "",
                 "subject": hd["subject"] ?? "", "hash": hd["hash"] ?? "",
                 "baseline": bl["base"] ?? "", "baselineHow": bl["how"] ?? "",
                 "baselineFull": bl["full"] ?? "",
-                "changedPaths": scanChangedPaths(repo, base: bl["base"] ?? "", branch: branch),
-                "artifacts": scanArtifacts(repo, base: bl["base"] ?? "", branch: branch)]
+                "changedPaths": d["paths"] ?? [], "changedModules": d["modules"] ?? [],
+                "artifacts": d["artifacts"] ?? []]
     }
 
     static func scanRepo(_ repoPath: String, only: [String]? = nil) -> [String: Any] {
@@ -445,14 +540,15 @@ enum Git {
         for b in listBranches(repoPath) {
             let name = b["name"] as? String ?? ""
             if let only = only, !only.contains(name) { continue }
-            let bl = baselineOf(repoPath, name)
+            let d = diffScan(repoPath, branch: name)
+            let bl = (d["baseline"] as? [String: String]) ?? [:]
             bs.append(["name": name,
                        "lastCommitAt": b["lastCommitAt"] ?? "", "author": b["author"] ?? "",
                        "subject": b["subject"] ?? "",
                        "baseline": bl["base"] ?? "", "baselineHow": bl["how"] ?? "",
                        "baselineFull": bl["full"] ?? "",
-                       "changedPaths": scanChangedPaths(repoPath, base: bl["base"] ?? "", branch: name),
-                       "artifacts": scanArtifacts(repoPath, base: bl["base"] ?? "", branch: name)])
+                       "changedPaths": d["paths"] ?? [], "changedModules": d["modules"] ?? [],
+                       "artifacts": d["artifacts"] ?? []])
         }
         return ["name": (repoPath as NSString).lastPathComponent, "path": repoPath, "isRepo": true,
                 "main": mainRef(repoPath), "current": currentBranch(repoPath), "branches": bs]
