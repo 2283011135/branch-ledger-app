@@ -680,13 +680,12 @@ enum SelfTestJS {
       S.ui.view = 'dashboard'; render();
       ck(document.getElementById('dataBar').innerHTML.trim() === '',
          '非设置页不显示数据条', '数据条只在「数据与设置」出现');
-      // 侧栏页脚：2026-10-14 起 Mac 形态下清空（去掉「改动自动落盘 · 只读 git / 不 commit / 不 push」），
-      // 且靠 .side-foot:empty{display:none} 连那条上边框一起收掉 —— 否则左栏底下会留一条秃线 + 一块空白。
+      // 侧栏页脚：2026-12-25 起左下角显示当前版本号（覆盖 10-14 的清空要求）
       const sfNow = document.getElementById('sideFoot');
       const sfTxt = sfNow ? (sfNow.textContent || '').trim() : '(无元素)';
       const sfDisp = sfNow ? getComputedStyle(sfNow).display : '(无元素)';
-      ck(sfTxt === '' && sfDisp === 'none', '侧栏页脚已清空、且不占位（上边框一起收掉）',
-         '文本=' + JSON.stringify(sfTxt) + ' display=' + sfDisp);
+      ck(!!APP_VERSION && sfTxt === 'v' + APP_VERSION && sfDisp !== 'none',
+         '左下角显示当前版本号', '文本=' + JSON.stringify(sfTxt) + ' display=' + sfDisp);
 
       // ── 11d 分支台账筛选行：搜索框 / 仓库下拉 必须等高同基线
       //      WebKit 的 <select> 走原生外观，**不认作者写的 line-height**，

@@ -847,9 +847,7 @@ final class LedgerApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             //   正面 —— 该渲染出内容的确实渲染出了（否则选择器一旦失配，这条断言会变成空过）。
             // 注意两点：
             //   ① 数据条自 2026-10-12 起**只在「数据与设置」页**渲染，所以「有内容」只在当前视图是 settings 时才要求；
-            //   ② 侧栏页脚自 2026-10-14 起在 Mac / uTools 形态下**主动清空**
-            //      （用户要求去掉「改动自动落盘 · 只读 git / 不 commit / 不 push」），
-            //      所以这条改成断言「它真的空了、而且连边框一起收掉（display:none）」。
+            //   ② 侧栏页脚自 2026-12-25 起左下角只显示版本号（v0.3.3），不再为空（见 ㉟）。
             let bar = (d["dataBar"] as? String) ?? ""
             let dbName = (Paths.db as NSString).lastPathComponent
             let leaked = bar.contains(dbName) || bar.contains("/Users/")
@@ -857,12 +855,13 @@ final class LedgerApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             let onSettings = (d["view"] as? String) == "settings"
             let footTxt = (d["footText"] as? String) ?? ""
             let footDisp = (d["footDisplay"] as? String) ?? ""
-            let footGone = footTxt.isEmpty && footDisp == "none"
+            let footLeak = footTxt.contains(dbName) || footTxt.contains("/Users/")
+                || footTxt.contains("Application Support")
+            let footVer = footTxt.hasPrefix("v") && footDisp != "none"
             let barOK = onSettings ? bar.contains("数据存储") : true
             let barNote = onSettings ? (barOK ? "有「数据存储」" : "缺内容") : "非设置页不渲染"
-            self.check(!leaked && barOK && footGone, "界面上不展示落盘路径（页脚已清空）",
-                       "数据条：" + barNote + " · 页脚："
-                       + (footGone ? "已清空且不占位" : "文本=\(footTxt) display=\(footDisp)"))
+            self.check(!leaked && !footLeak && barOK && footVer, "界面上不展示落盘路径（左下角只显示版本号）",
+                       "数据条：" + barNote + " · 页脚：「" + footTxt + "」display=" + footDisp)
             self.check(((d["bootPath"] as? String) ?? "").count > 0, "外壳注入了库路径",
                        "\(d["bootPath"] ?? "-")")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.snapshot() }

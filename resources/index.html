@@ -2822,11 +2822,10 @@ async function bootMac(){
 (function boot(){
   const vb = document.getElementById('verBadge');
   if (vb) vb.textContent = MAC ? 'v2 · Mac' : UT ? 'v2' : 'v2 · 浏览器预览';
-  /* Mac / uTools 形态下页脚留空（原来是「改动自动落盘 · 只读 git / 不 commit / 不 push」，
-     2026-10-14 用户要求一起去掉）。浏览器预览那句说的是完全不同的意思（数据是假的），保留。 */
+  /* 左下角页脚：2026-12-25 起固定显示当前版本号（Mac / uTools）；浏览器预览另外说明数据是假的。 */
   document.getElementById('sideFoot').innerHTML = (MAC || UT)
-    ? ''
-    : '浏览器预览 · 数据存本地<br>git 动作模拟';
+    ? '<span class="mono">v' + esc(APP_VERSION || '—') + '</span>'
+    : '<span class="mono">v' + esc(APP_VERSION || '—') + '</span><br>浏览器预览 · 数据存本地<br>git 动作模拟';
   if (MAC){ bootMac(); return; }
   fixRoot(); render();
   bootDone();
