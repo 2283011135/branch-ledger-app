@@ -43,6 +43,7 @@ fi
 echo "=== 1/6 编译 Swift ==="
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 xcrun swiftc -O \
+  -target "$(uname -m)-apple-macos12.0" \
   -o "$MACOS_DIR/$APP_NAME" \
   src/*.swift \
   -framework Cocoa -framework WebKit -lsqlite3
